@@ -26,5 +26,6 @@ import { LedgerModule } from '../ledger/ledger.module.js';
     CheckoutTokenService,
     ArcjetGuard,
   ],
+  exports: [TransactionsService],
 })
 export class TransactionsModule {}

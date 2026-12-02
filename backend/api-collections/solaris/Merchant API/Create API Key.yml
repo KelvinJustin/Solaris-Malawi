@@ -1,0 +1,38 @@
+info:
+  name: Create API Key
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/merchants/api-keys"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Production website",
+        "environment": "LIVE"
+      }
+  auth: inherit
+
+scripts:
+  postResponse: |
+    if (res.getStatus() >= 200 && res.getStatus() < 300) {
+      const body = res.getBody();
+      if (body && body.id) {
+        bru.setEnvVar('apiKeyInternalId', body.id);
+      }
+      if (body && body.keyId) {
+        bru.setEnvVar('apiKeyId', body.keyId);
+      }
+      if (body && body.secret) {
+        bru.setEnvVar('apiSecret', body.secret);
+      }
+    }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

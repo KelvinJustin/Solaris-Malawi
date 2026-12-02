@@ -91,6 +91,134 @@ export class TransactionsService {
     private readonly feePolicyService: FeePolicyService,
   ) {}
 
+  async findOneForMerchantApi(
+    merchantId: string,
+    transactionId: string,
+  ) {
+    const transaction = await this.databaseService.paymentTransaction.findFirst({
+      where: {
+        merchantId,
+        OR: [
+          { id: transactionId },
+          { publicReference: transactionId },
+        ],
+      },
+      include: {
+        mwkDetail: true,
+        cryptoDetail: true,
+      },
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found.');
+    }
+    return this.paymentAmountResponse(transaction);
+  }
+
+  async listForMerchantApi(
+    merchantId: string,
+    filters: {
+      status?: PaymentStatus;
+      paymentMethod?: PaymentType;
+      reference?: string;
+      from?: Date;
+      to?: Date;
+      cursor?: string;
+      limit: number;
+    },
+  ) {
+    let cursorFilter: Prisma.PaymentTransactionWhereInput | undefined;
+
+    if (filters.cursor) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(filters.cursor, 'base64url').toString('utf8'),
+        ) as { createdAt?: unknown; id?: unknown };
+        if (
+          typeof decoded.createdAt !== 'string' ||
+          !Number.isFinite(Date.parse(decoded.createdAt)) ||
+          typeof decoded.id !== 'string'
+        ) {
+          throw new Error('invalid cursor');
+        }
+        const cursorDate = new Date(decoded.createdAt);
+        cursorFilter = {
+          OR: [
+            { createdAt: { lt: cursorDate } },
+            {
+              AND: [
+                { createdAt: { equals: cursorDate } },
+                { id: { lt: decoded.id } },
+              ],
+            },
+          ],
+        };
+      } catch {
+        throw new BadRequestException('Invalid pagination cursor.');
+      }
+    }
+
+    const to = filters.to;
+    const from = filters.from;
+    const reference = filters.reference?.trim();
+
+    const transactions = await this.databaseService.paymentTransaction.findMany({
+      where: {
+        merchantId,
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.paymentMethod
+          ? { paymentType: filters.paymentMethod }
+          : {}),
+        ...(from || to
+          ? {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lte: to } : {}),
+              },
+            }
+          : {}),
+        ...(reference
+          ? {
+              OR: [
+                { publicReference: { contains: reference, mode: 'insensitive' } },
+                {
+                  merchantReference: {
+                    contains: reference,
+                    mode: 'insensitive',
+                  },
+                },
+              ],
+            }
+          : {}),
+        ...cursorFilter,
+      },
+      include: { mwkDetail: true, cryptoDetail: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: filters.limit + 1,
+    });
+
+    const hasMore = transactions.length > filters.limit;
+    const page = hasMore ? transactions.slice(0, filters.limit) : transactions;
+    const next =
+      hasMore && page.length > 0
+        ? (() => {
+            const last = page[page.length - 1]!;
+            return Buffer.from(
+              JSON.stringify({
+                createdAt: last.createdAt.toISOString(),
+                id: last.id,
+              }),
+              'utf8',
+            ).toString('base64url');
+          })()
+        : null;
+
+    return {
+      data: page.map((transaction) => this.paymentAmountResponse(transaction)),
+      nextCursor: next,
+    };
+  }
+
   /**
    * Creates a merchant payment and its hosted checkout session.
    *

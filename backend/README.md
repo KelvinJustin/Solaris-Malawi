@@ -78,7 +78,7 @@ Solaris API (/v1)
   └── database/             # Prisma client service & DB connection lifecycle
   │
   ▼
-PostgreSQL 15+ (Prisma 7)  +  optional Redis Compose service (not currently used by backend modules)
+PostgreSQL 15+ (Prisma 7) + Redis 8 for merchant API nonce/replay protection
 ```
 
 Authentication source layout:
@@ -105,6 +105,7 @@ The feature modules are registered independently; moving them under `auth/` does
 | `payment-providers` | Provider adapter abstraction and registry; includes test and NOWPayments integrations. |
 | `config` | Namespaced NOWPayments adapter configuration. |
 | `provider-callbacks` | Cryptographic signature verification, idempotent payment success/failure state transitions. |
+| `merchant-api` | AES-GCM credential storage, HMAC-SHA256 request authentication, Redis nonce replay protection, merchant API transaction routes. |
 | `ledger` | Versioned fee snapshots, double-entry payment posting, and historical backfill primitives. |
 | `settlements` | Normalized provider/bank imports, matching, allocations, approvals, and posting; provider-specific parsers are not included. |
 | `storage` | S3-compatible client, generating pre-signed PUT URLs for KYC uploads (MinIO locally; Cloudflare R2 in production). |
@@ -121,7 +122,7 @@ The feature modules are registered independently; moving them under `auth/` does
 - **Framework:** NestJS 12
 - **ORM:** Prisma 7
 - **Database:** PostgreSQL
-- **Infrastructure:** Redis is included in Docker Compose but has no current application integration.
+- **Infrastructure:** Redis is used for atomic merchant API nonce replay protection.
 - **Security:** Arcjet, bcrypt, crypto HMAC
 - **File Storage:** S3-compatible storage through AWS S3 SDK (MinIO locally; Cloudflare R2 in production)
 - **Testing:** Vitest 4, Supertest
@@ -146,6 +147,8 @@ Review and configure your `backend/.env` file. Essential configuration includes:
 - `FRONTEND_URL`: URL of the merchant dashboard (`http://localhost:5173`) for credentialed CORS.
 - `JWT_SECRET` & `OTP_SECRET`: Secure random hex strings.
 - `CHECKOUT_TOKEN_ENCRYPTION_KEY`: 32-byte Base64-encoded AES key.
+- `MERCHANT_API_SECRET_ENCRYPTION_KEY`: Separate 32-byte Base64-encoded AES-256-GCM key for encrypted merchant API secrets. Keep it stable across deployments.
+- `REDIS_HOST`, `REDIS_PORT`, and optional `REDIS_PASSWORD`: Redis connection used to fail closed on merchant API nonce replay protection.
 - `SIGNING_SECRET`: Secret used for HMAC webhook verification.
 
 For NOWPayments, configure `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_BASE_URL`, and `PUBLIC_API_BASE_URL`. The public API URL must use reachable HTTPS for sandbox IPNs as well as production. `NOWPAYMENTS_FEE_BPS` sets the approved crypto fee in basis points and defaults to `0`. The adapter obtains NOWPayments' required USD `price_amount` reference from its estimate API; it sends the exact merchant-entered crypto amount separately as `pay_amount`. This reference does not convert the payment or merchant balance to MWK. Never commit actual credentials.
@@ -170,7 +173,7 @@ If using Docker for Redis:
 docker compose up -d redis
 ```
 
-The Compose file starts Redis for its container dependency, but the backend currently has no Redis integration. It does not start PostgreSQL, MinIO, or an SMTP capture service; start those separately or update `.env` to use reachable services.
+The Compose file starts Redis for merchant API nonce replay protection. It does not start PostgreSQL, MinIO, or an SMTP capture service; start those separately or update `.env` to use reachable services. Merchant API authentication fails closed if Redis cannot register a nonce atomically.
 
 ### 6. Run the Application
 ```bash
@@ -215,6 +218,33 @@ All backend routes are versioned under `/v1`. The [Bruno API Collection](./api-c
 | `PUT` | `{{uploadUrl}}` | Presigned URL | Upload document bytes directly to object storage; not a `/v1` backend route. |
 | `POST` | `/v1/merchants/documents/:uploadId/complete` | Merchant cookie | Validate and finalize the uploaded file. |
 | `GET` | `/v1/merchants/documents` | Merchant cookie | List document metadata and assessment states. |
+
+### Merchant API Credentials (`/v1/merchants/api-keys`)
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/v1/merchants/api-keys` | Merchant cookie | Create a TEST or LIVE credential and return its plaintext secret once. LIVE credentials require an approved merchant profile. |
+| `GET` | `/v1/merchants/api-keys` | Merchant cookie | List credential metadata owned by the authenticated merchant. |
+| `GET` | `/v1/merchants/api-keys/:id` | Merchant cookie | Retrieve one credential's metadata; never returns the secret or ciphertext. |
+| `DELETE` | `/v1/merchants/api-keys/:id` | Merchant cookie | Revoke the credential immediately while preserving its audit record. |
+
+### Merchant API (`/v1/merchant-api`)
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/v1/merchant-api/checkout/sessions` | HMAC merchant API credential | Create a hosted checkout session through the existing `TransactionsService`; requires `Idempotency-Key`. |
+| `GET` | `/v1/merchant-api/transactions/:transactionId` | HMAC merchant API credential | Retrieve a public reference or internal UUID only when it belongs to the authenticated merchant. |
+| `GET` | `/v1/merchant-api/transactions` | HMAC merchant API credential | Cursor-paginate the merchant's transactions with status, payment-method, reference, and date filters. |
+
+Merchant API requests require `X-Solaris-Key-Id`, `X-Solaris-Timestamp`, `X-Solaris-Nonce`, and `X-Solaris-Signature`. Timestamp and nonce values must be fresh and unique. The canonical HMAC input is:
+
+```text
+timestamp
+nonce
+HTTP_METHOD
+REQUEST_PATH_AND_QUERY
+SHA256_HEX_OF_RAW_REQUEST_BODY
+```
+
+Fields are newline-separated. The server validates the exact raw request body and method/path/query, applies a five-minute timestamp tolerance, and atomically reserves each nonce in Redis for five minutes. Redis failure fails closed. Secrets are encrypted with AES-256-GCM using `MERCHANT_API_SECRET_ENCRYPTION_KEY`; that key must remain stable and must not be stored in PostgreSQL or committed to source control.
 
 ### Admin & Compliance (`/v1/admin` & `/v1/admin-auth`)
 | Method | Endpoint | Auth | Description |

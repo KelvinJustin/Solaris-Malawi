@@ -17,6 +17,7 @@ import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as GuestIndexRouteImport } from './routes/_guest/index'
 import { Route as GuestRegisterRouteImport } from './routes/_guest/register'
 import { Route as GuestVerifyEmailRouteImport } from './routes/_guest/verify-email'
+import { Route as CheckoutTokenRouteImport } from './routes/checkout.$token'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -56,6 +57,11 @@ const GuestVerifyEmailRoute = GuestVerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => GuestRoute,
 } as any)
+const CheckoutTokenRoute = CheckoutTokenRouteImport.update({
+  id: '/checkout/$token',
+  path: '/checkout/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof GuestIndexRoute
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthedProfileRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof GuestIndexRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthedProfileRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -82,14 +90,28 @@ export interface FileRoutesById {
   '/_authed/profile': typeof AuthedProfileRoute
   '/_guest/register': typeof GuestRegisterRoute
   '/_guest/verify-email': typeof GuestVerifyEmailRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
   '/_guest/': typeof GuestIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/home' | '/payments' | '/profile' | '/register' | '/verify-email'
+    | '/'
+    | '/home'
+    | '/payments'
+    | '/profile'
+    | '/register'
+    | '/verify-email'
+    | '/checkout/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/home' | '/payments' | '/profile' | '/register' | '/verify-email'
+  to:
+    | '/'
+    | '/home'
+    | '/payments'
+    | '/profile'
+    | '/register'
+    | '/verify-email'
+    | '/checkout/$token'
   id:
     | '__root__'
     | '/_authed'
@@ -99,12 +121,14 @@ export interface FileRouteTypes {
     | '/_authed/profile'
     | '/_guest/register'
     | '/_guest/verify-email'
+    | '/checkout/$token'
     | '/_guest/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
+  CheckoutTokenRoute: typeof CheckoutTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -165,6 +189,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestVerifyEmailRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/checkout/$token': {
+      id: '/checkout/$token'
+      path: '/checkout/$token'
+      fullPath: '/checkout/$token'
+      preLoaderRoute: typeof CheckoutTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -200,6 +231,7 @@ const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
+  CheckoutTokenRoute: CheckoutTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

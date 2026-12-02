@@ -17,6 +17,7 @@ import { ProviderCallbacksModule } from './provider-callbacks/provider-callbacks
 import { StorageModule } from './storage/storage.module.js';
 import { SettlementsModule } from './settlements/settlements.module.js';
 import nowpaymentsConfig from './config/nowpayments.config.js';
+import { MerchantApiModule } from './merchant-api/merchant-api.module.js';
 
 @Module({
   imports: [
@@ -63,6 +64,10 @@ import nowpaymentsConfig from './config/nowpayments.config.js';
                 'req.headers.authorization',
                 'req.headers.cookie',
                 'req.headers.x-api-key',
+                'req.headers.x-solaris-key-id',
+                'req.headers.x-solaris-timestamp',
+                'req.headers.x-solaris-nonce',
+                'req.headers.x-solaris-signature',
                 'req.headers.x-provider-signature',
                 'req.headers.x-request-id',
                 'res.headers.set-cookie',
@@ -93,6 +98,7 @@ import nowpaymentsConfig from './config/nowpayments.config.js';
     ProviderCallbacksModule,
     StorageModule,
     SettlementsModule,
+    MerchantApiModule,
   ],
   controllers: [AppController],
 })

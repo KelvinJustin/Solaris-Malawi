@@ -1,0 +1,63 @@
+info:
+  name: Create Checkout Session
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/merchant-api/checkout/sessions"
+  headers:
+    - name: X-Solaris-Key-Id
+      value: "{{apiKeyId}}"
+    - name: Idempotency-Key
+      value: "{{apiIdempotencyKey}}"
+  body:
+    type: json
+    data: |-
+      {
+        "paymentType": "CRYPTO",
+        "provider": "NOWPAYMENTS",
+        "asset": "USDT",
+        "network": "TRC20",
+        "amount": "25.75",
+        "description": "API order INV-2048",
+        "merchantReference": "INV-2048"
+      }
+  auth: inherit
+
+scripts:
+  preRequest: |
+    const CryptoJS = require('crypto-js');
+    const keyId = bru.getEnvVar('apiKeyId');
+    const secret = bru.getEnvVar('apiSecret');
+    if (!keyId || !secret || keyId.startsWith('replace-with-') || secret.startsWith('replace-with-')) {
+      throw new Error('Set apiKeyId and apiSecret in the Solaris environment.');
+    }
+
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonceCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    let nonce = '';
+    for (let i = 0; i < 24; i += 1) {
+      nonce += nonceCharacters[Math.floor(Math.random() * nonceCharacters.length)];
+    }
+    const bodyOption = req.getBody({ raw: true });
+    const rawBody =
+      bodyOption === undefined || bodyOption === null
+        ? ''
+        : typeof bodyOption === 'string'
+          ? bodyOption
+          : JSON.stringify(bodyOption);
+    const bodyHash = CryptoJS.SHA256(rawBody).toString(CryptoJS.enc.Hex);
+    const canonical = [
+      timestamp,
+      nonce,
+      'POST',
+      '/v1/merchant-api/checkout/sessions',
+      bodyHash,
+    ].join('\n');
+    const signature = CryptoJS.HmacSHA256(canonical, secret).toString(CryptoJS.enc.Hex);
+
+    req.setHeader('X-Solaris-Key-Id', keyId);
+    req.setHeader('X-Solaris-Timestamp', timestamp);
+    req.setHeader('X-Solaris-Nonce', nonce);
+    req.setHeader('X-Solaris-Signature', signature);

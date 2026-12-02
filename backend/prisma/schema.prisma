@@ -31,6 +31,16 @@ enum AccountStatus {
   SUSPENDED
 }
 
+enum MerchantApiKeyEnvironment {
+  TEST
+  LIVE
+}
+
+enum MerchantApiKeyStatus {
+  ACTIVE
+  REVOKED
+}
+
 // Identifies the actor responsible for changing a merchant profile or review state.
 enum ProfileActorType {
   MERCHANT
@@ -255,8 +265,34 @@ model Merchant {
   paymentTransactions PaymentTransaction[]
   feePolicies         FeePolicy[]
   ledgerAccounts      LedgerAccount[]
+  apiKeys             MerchantApiKey[]
 
   @@map("merchants")
+}
+
+model MerchantApiKey {
+  id                String                   @id @default(uuid()) @db.Uuid
+  merchantId        String                   @db.Uuid
+  keyId             String                   @unique
+  secretCiphertext  String
+  secretIv          String
+  secretAuthTag     String
+  secretFingerprint String
+  environment       MerchantApiKeyEnvironment
+  status            MerchantApiKeyStatus     @default(ACTIVE)
+  name              String?
+  secretKeyVersion  Int                      @default(1)
+  lastUsedAt        DateTime?
+  expiresAt         DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+
+  @@index([merchantId, environment, status])
+  @@index([merchantId, createdAt])
+  @@map("merchant_api_keys")
 }
 
 // Shared identity and lifecycle. Denomination-specific financial data lives in
