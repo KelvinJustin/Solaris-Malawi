@@ -1,6 +1,13 @@
-import { HeadContent, Link, Outlet, createRootRoute, useRouterState } from "@tanstack/react-router";
+import {
+  HeadContent,
+  Outlet,
+  createRootRoute,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { FullScreenMessage } from "@/components/FullScreenMessage";
+import { NotFoundPage } from "@/components/ui/error-4";
 
 export const Route = createRootRoute({
   component: Root,
@@ -16,16 +23,16 @@ function Root() {
   );
 }
 
-// Merchant routes wait for GET /auth/me; public checkout is independent of merchant auth.
+// Authenticated routes wait for GET /auth/me; the public landing and checkout do not.
 function SessionGate() {
   const { status, retry } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isHostedCheckout = pathname.startsWith("/checkout/");
+  const isPublicPage = pathname === "/" || pathname.startsWith("/checkout/");
 
-  if (status === "loading" && !isHostedCheckout) return <FullScreenMessage title="Loading…" />;
+  if (status === "loading" && !isPublicPage) return <FullScreenMessage title="Loading…" />;
 
   // A network/server failure is not proof the session expired, so don't show the login form as if it were.
-  if (status === "error" && !isHostedCheckout) {
+  if (status === "error" && !isPublicPage) {
     return (
       <FullScreenMessage title="Can't reach SmartPay">
         <p>Check your connection and that the server is running, then try again.</p>
@@ -40,11 +47,18 @@ function SessionGate() {
 }
 
 function NotFound() {
+  const navigate = useNavigate();
+
   return (
-    <FullScreenMessage title="Page not found">
-      <Link to="/" className="font-semibold text-foreground underline underline-offset-4">
-        Go home
-      </Link>
-    </FullScreenMessage>
+    <NotFoundPage
+      heading="Page not found"
+      description="We couldn't find the page you're looking for. Head back to Solaris and continue from there."
+      primaryActionLabel="Go to Solaris home"
+      secondaryActionLabel="Go back"
+      onPrimaryAction={() => {
+        void navigate({ to: "/" });
+      }}
+      onSecondaryAction={() => window.history.back()}
+    />
   );
 }

@@ -1,0 +1,55 @@
+.faq-1 {
+  padding: clamp(3rem, 6vw, 6rem) 20px;
+  background: #fff;
+  border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+}
+
+.faq-1__item {
+  border-bottom: 1px solid color-mix(in oklab, currentColor 14%, transparent);
+}
+
+.faq-1__trigger {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 500;
+  list-style: none;
+}
+
+.faq-1__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.faq-1__trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.faq-1__icon {
+  transition: transform 180ms ease;
+}
+
+.faq-1__item[open] .faq-1__icon {
+  transform: rotate(180deg);
+}
+
+.faq-1__content {
+  max-width: 42rem;
+  padding: 0 28px 18px 0;
+  color: var(--color-muted-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-1__icon {
+    transition: none;
+  }
+}

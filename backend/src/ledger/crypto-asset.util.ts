@@ -23,6 +23,13 @@ const KNOWN_TICKERS: Record<string, { asset: string; network: string | null }> =
     doge: { asset: 'DOGE', network: null },
   };
 
+export function listNowPaymentsAssets() {
+  return Object.entries(KNOWN_TICKERS).map(([currency, pair]) => ({
+    currency,
+    ...pair,
+  }));
+}
+
 export function resolveNowPaymentsCurrency(
   asset: string,
   network: string | null,

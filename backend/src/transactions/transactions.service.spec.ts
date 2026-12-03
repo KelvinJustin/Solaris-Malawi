@@ -39,6 +39,13 @@ describe('TransactionsService', () => {
     paymentTransaction: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      groupBy: vi.fn(),
+    },
+    ledgerAccountBalance: {
+      findMany: vi.fn(),
+    },
+    cryptoLedgerAccountBalance: {
+      findMany: vi.fn(),
     },
     checkoutSession: {
       findUnique: vi.fn(),
@@ -131,6 +138,78 @@ describe('TransactionsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(databaseService.merchantProfile.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns merchant-scoped payment counts and ledger balances', async () => {
+    databaseService.paymentTransaction.groupBy.mockResolvedValue([
+      { status: PaymentStatus.SUCCEEDED, _count: { _all: 49 } },
+      { status: PaymentStatus.FAILED, _count: { _all: 1 } },
+      { status: PaymentStatus.CREATED, _count: { _all: 20 } },
+      { status: PaymentStatus.PROCESSING, _count: { _all: 20 } },
+      { status: PaymentStatus.PENDING_RECONCILIATION, _count: { _all: 10 } },
+    ]);
+    databaseService.ledgerAccountBalance.findMany.mockResolvedValue([
+      {
+        creditTotal: 150_000n,
+        debitTotal: 30_000n,
+        account: { currency: 'MWK' },
+      },
+    ]);
+    databaseService.cryptoLedgerAccountBalance.findMany.mockResolvedValue([
+      {
+        creditTotal: new Prisma.Decimal('1.25'),
+        debitTotal: new Prisma.Decimal('0.25'),
+        account: { asset: 'USDT', network: 'TRC20' },
+      },
+    ]);
+
+    await expect(service.getOverviewForMerchant('merchant-123')).resolves.toEqual({
+      totalPayments: 100,
+      pendingPayments: 50,
+      fiatBalances: [{ currency: 'MWK', amountMinorUnits: '120000' }],
+      cryptoBalances: [
+        { asset: 'USDT', network: 'TRC20', amount: '1' },
+      ],
+    });
+    expect(databaseService.paymentTransaction.groupBy).toHaveBeenCalledWith({
+      by: ['status'],
+      where: { merchantId: 'merchant-123' },
+      _count: { _all: true },
+    });
+    expect(databaseService.ledgerAccountBalance.findMany).toHaveBeenCalledWith({
+      where: { account: { merchantId: 'merchant-123', code: 'MERCHANT_PENDING' } },
+      select: {
+        creditTotal: true,
+        debitTotal: true,
+        account: { select: { currency: true } },
+      },
+    });
+    expect(databaseService.cryptoLedgerAccountBalance.findMany).toHaveBeenCalledWith({
+      where: {
+        account: {
+          merchantId: 'merchant-123',
+          code: 'MERCHANT_CRYPTO_BALANCE',
+        },
+      },
+      select: {
+        creditTotal: true,
+        debitTotal: true,
+        account: { select: { asset: true, network: true } },
+      },
+    });
+  });
+
+  it('returns empty balances and zero payment counts when there is no data', async () => {
+    databaseService.paymentTransaction.groupBy.mockResolvedValue([]);
+    databaseService.ledgerAccountBalance.findMany.mockResolvedValue([]);
+    databaseService.cryptoLedgerAccountBalance.findMany.mockResolvedValue([]);
+
+    await expect(service.getOverviewForMerchant('merchant-123')).resolves.toEqual({
+      totalPayments: 0,
+      pendingPayments: 0,
+      fiatBalances: [],
+      cryptoBalances: [],
+    });
   });
 
   it('rejects payment creation for merchants whose profile is not approved', async () => {

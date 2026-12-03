@@ -18,8 +18,8 @@ function BusinessProfile() {
         title="Editing your profile isn't in the app yet"
         description="This is where you'll add your business details and documents, then submit them for review."
         action={
-          <Link to="/home" className="btn-secondary">
-            Back to home
+          <Link to="/dashboard" className="btn-secondary">
+            Back to dashboard
           </Link>
         }
       />

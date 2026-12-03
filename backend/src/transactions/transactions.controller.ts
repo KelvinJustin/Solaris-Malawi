@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   Post,
+  Query,
   UseGuards,
   Param,
 } from '@nestjs/common';
@@ -13,6 +14,8 @@ import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { JwtAuthGuard } from '../auth/merchant-auth/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/merchant-auth/current-user.decorator.js';
 import { ArcjetGuard } from '../arcjet/arcjet.guard.js';
+import { ListMerchantTransactionsDto } from '../merchant-api/dto/list-merchant-transactions.dto.js';
+import { listNowPaymentsAssets } from '../ledger/crypto-asset.util.js';
 
 @UseGuards(ArcjetGuard, JwtAuthGuard)
 @Controller('transactions')
@@ -37,6 +40,32 @@ export class TransactionsController {
       idempotencyKey,
       createTransactionDto,
     );
+  }
+
+  @Get()
+  list(
+    @CurrentUser('userId') merchantId: string,
+    @Query() query: ListMerchantTransactionsDto,
+  ) {
+    return this.transactionsService.listForMerchantApi(merchantId, {
+      status: query.status,
+      paymentMethod: query.paymentMethod,
+      reference: query.reference,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      cursor: query.cursor,
+      limit: query.limit ?? 20,
+    });
+  }
+
+  @Get('overview')
+  getOverview(@CurrentUser('userId') merchantId: string) {
+    return this.transactionsService.getOverviewForMerchant(merchantId);
+  }
+
+  @Get('payment-options')
+  getPaymentOptions() {
+    return { crypto: listNowPaymentsAssets() };
   }
 
   /**

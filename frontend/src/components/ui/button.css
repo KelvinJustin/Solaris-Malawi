@@ -1,0 +1,19 @@
+@keyframes button-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ui-button {
+  border-radius: 5px !important;
+}
+
+.ui-button:focus svg {
+  animation: button-icon-spin 0.5s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-button:focus svg {
+    animation: none;
+  }
+}

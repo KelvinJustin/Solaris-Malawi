@@ -1,0 +1,5 @@
+.feature-1 {
+  padding: clamp(3rem, 6vw, 6rem) 20px;
+  background: #fff;
+  border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+}

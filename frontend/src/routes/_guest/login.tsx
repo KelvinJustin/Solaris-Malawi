@@ -5,11 +5,10 @@ import { ApiError } from "@/lib/api";
 import { isEmailNotVerified, useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
 
-// The login page is the main page of the app.
-export const Route = createFileRoute("/_guest/")({
+export const Route = createFileRoute("/_guest/login")({
   validateSearch: (search: Record<string, unknown>): { verified?: true } =>
     search.verified === true || search.verified === "true" ? { verified: true } : {},
-  head: () => ({ meta: [{ title: "Log in — SmartPay Malawi" }] }),
+  head: () => ({ meta: [{ title: "Log in — Solaris Malawi" }] }),
   component: Login,
 });
 
@@ -81,7 +80,7 @@ function Login() {
     try {
       await verifyLogin(step.email, code);
       passwordRef.current = "";
-      await navigate({ to: "/home", replace: true });
+      await navigate({ to: "/dashboard", replace: true });
     } catch (err) {
       setError(codeStepError(err));
       setSubmitting(false);

@@ -59,6 +59,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub },
       select: {
         id: true,
+        name: true,
         email: true,
         deletedAt: true,
         profile: {
@@ -81,6 +82,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Preserve token metadata so logout can revoke this exact JWT.
     return {
       userId: merchant.id,
+      name: merchant.name,
       email: merchant.email,
       jti: payload.jti,
       exp: payload.exp,

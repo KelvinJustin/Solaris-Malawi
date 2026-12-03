@@ -1,0 +1,253 @@
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/geist-mono/500.css";
+
+.tallie-dashboard,
+body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"],
+body:has(.tallie-dashboard) [data-slot="dropdown-menu-content"],
+body:has(.tallie-dashboard) [data-slot="sheet-content"],
+body:has(.tallie-dashboard) [data-slot="tooltip-content"] {
+  --radius: 5px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --radius-2xl: 5px;
+  --radius-3xl: 5px;
+  --radius-4xl: 5px;
+  --background: oklch(0.975 0.014 85);
+  --dashboard-dot-color: rgb(75 70 60 / 9%);
+  --foreground: oklch(0.2 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0 0);
+  --primary: oklch(0.65 0.2 38);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.012 85);
+  --secondary-foreground: oklch(0.2 0 0);
+  --muted: oklch(0.95 0.012 85);
+  --muted-foreground: oklch(0.48 0.01 85);
+  --accent: oklch(0.93 0.045 5);
+  --accent-foreground: oklch(0.25 0.02 5);
+  --destructive: oklch(0.63 0.2 5);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.9 0.012 85);
+  --input: oklch(0.9 0.012 85);
+  --ring: oklch(0.65 0.2 38);
+  --chart-1: oklch(0.65 0.2 38);
+  --chart-2: oklch(0.63 0.2 5);
+  --chart-3: oklch(0.72 0.16 38);
+  --chart-4: oklch(0.72 0.15 5);
+  --chart-5: oklch(0.48 0.01 85);
+  --sidebar: oklch(0.95 0.012 85);
+  --sidebar-foreground: oklch(0.2 0 0);
+  --sidebar-primary: oklch(0.65 0.2 38);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.93 0.045 5);
+  --sidebar-accent-foreground: oklch(0.65 0.2 38);
+  --sidebar-border: oklch(0.9 0.012 85);
+  --sidebar-ring: oklch(0.65 0.2 38);
+  --sidebar-muted: oklch(0.7 0.01 85);
+  --sidebar-muted-foreground: oklch(0.48 0.01 85);
+  --live: #e8560a;
+  --status-processing: #e83f72;
+  --status-completed: #e8560a;
+  --status-exception: #c92f5f;
+  --source-oracle: #e8560a;
+  --source-sharepoint: #e83f72;
+  --source-concur: #c92f5f;
+  --source-email: #e8560a;
+  --trend: #e8560a;
+  --font-serif: "Instrument Serif", serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
+
+.tallie-dashboard,
+body:has(.tallie-dashboard),
+body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"] {
+  --font-sans: "Geist", sans-serif;
+  font-family: "Geist", sans-serif;
+  font-weight: 400;
+}
+
+.tallie-dashboard {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.tallie-dashboard .dashboard-sidebar {
+  border-right: 1px solid oklch(0.84 0.015 85);
+}
+
+.tallie-dashboard.dark .dashboard-sidebar,
+.dark .tallie-dashboard .dashboard-sidebar {
+  border-right-color: oklch(0.38 0.01 35);
+}
+
+.tallie-dashboard-content {
+  background-color: var(--background);
+  background-image: radial-gradient(
+    circle,
+    var(--dashboard-dot-color) 1.25px,
+    transparent 1.35px
+  );
+  background-attachment: local;
+  background-size: 20px 20px;
+}
+
+.tallie-dashboard.dark,
+.dark .tallie-dashboard,
+.dark body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"],
+.dark body:has(.tallie-dashboard) [data-slot="dropdown-menu-content"],
+.dark body:has(.tallie-dashboard) [data-slot="sheet-content"],
+.dark body:has(.tallie-dashboard) [data-slot="tooltip-content"] {
+  --background: oklch(0.2 0.005 35);
+  --dashboard-dot-color: rgb(255 255 255 / 8%);
+  --foreground: oklch(0.97 0.005 85);
+  --card: oklch(0.25 0.006 35);
+  --card-foreground: oklch(0.97 0.005 85);
+  --popover: oklch(0.24 0.006 35);
+  --popover-foreground: oklch(0.97 0.005 85);
+  --primary: oklch(0.72 0.17 40);
+  --primary-foreground: oklch(0.2 0.005 35);
+  --secondary: oklch(0.3 0.01 35);
+  --secondary-foreground: oklch(0.97 0.005 85);
+  --muted: oklch(0.3 0.01 35);
+  --muted-foreground: oklch(0.72 0.01 85);
+  --accent: oklch(0.38 0.08 5);
+  --accent-foreground: oklch(0.97 0.04 5);
+  --destructive: oklch(0.72 0.17 5);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.72 0.17 40);
+  --chart-1: oklch(0.72 0.17 40);
+  --chart-2: oklch(0.72 0.17 5);
+  --chart-3: oklch(0.65 0.2 38);
+  --chart-4: oklch(0.63 0.2 5);
+  --chart-5: oklch(0.72 0.01 85);
+  --sidebar: oklch(0.24 0.006 35);
+  --sidebar-foreground: oklch(0.97 0.005 85);
+  --sidebar-primary: oklch(0.72 0.17 40);
+  --sidebar-primary-foreground: oklch(0.2 0.005 35);
+  --sidebar-accent: oklch(0.38 0.08 5);
+  --sidebar-accent-foreground: oklch(0.97 0.04 5);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.72 0.17 40);
+  --sidebar-muted: oklch(0.6 0.01 85);
+  --sidebar-muted-foreground: oklch(0.72 0.01 85);
+  --live: #e8560a;
+  --status-processing: #e83f72;
+  --status-completed: #e8560a;
+  --status-exception: #e83f72;
+  --source-oracle: #e8560a;
+  --source-sharepoint: #e83f72;
+  --source-concur: #e83f72;
+  --source-email: #e8560a;
+  --trend: #e8560a;
+}
+
+.tallie-dashboard button {
+  border-radius: 5px !important;
+}
+
+.tallie-dashboard .account-menu-trigger {
+  border: 2px solid #e8560a !important;
+  border-radius: 9999px !important;
+}
+
+.tallie-dashboard button.notification-trigger {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 9999px !important;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.tallie-dashboard button.notification-trigger:hover,
+.tallie-dashboard button.notification-trigger[data-state="open"] {
+  background: transparent;
+  color: var(--foreground);
+}
+
+.tallie-dashboard button.notification-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.notification-bell {
+  position: relative;
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+}
+
+.notification-bell svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.notification-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--destructive);
+  pointer-events: none;
+}
+
+.tallie-dashboard .font-serif {
+  font-family: var(--font-serif);
+}
+
+.tallie-dashboard .font-mono {
+  font-family: var(--font-mono);
+}
+
+/* custom classes */
+.sidebar-badge-shadow {
+  filter: drop-shadow(0 0.0125rem 0.125rem rgba(0, 0, 0, 0.05));
+}
+
+.no-scrollbar,
+.no-scrollbar * {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.no-scrollbar *::-webkit-scrollbar {
+  display: none;
+}
+
+body:has(.tallie-dashboard)
+  [data-slot="dropdown-menu-content"]
+  [data-slot="dropdown-menu-item"],
+body:has(.tallie-dashboard)
+  [data-slot="dropdown-menu-content"]
+  [data-slot="dropdown-menu-sub-trigger"] {
+  padding-inline: 0.625rem;
+  padding-block: 0.625rem;
+}
+
+body:has(.tallie-dashboard)
+  [data-slot="dropdown-menu-content"]
+  [data-slot="dropdown-menu-checkbox-item"],
+body:has(.tallie-dashboard)
+  [data-slot="dropdown-menu-content"]
+  [data-slot="dropdown-menu-radio-item"] {
+  padding-block: 0.625rem;
+  padding-left: 0.625rem;
+  padding-right: 2rem;
+}

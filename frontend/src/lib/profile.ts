@@ -1,4 +1,4 @@
-// Shapes and wording for GET /merchants/profile. Only the fields the app reads are typed.
+// Shapes and wording for GET /merchants/profile.
 
 export type AccountStatus =
   | "PENDING_SUBMISSION"
@@ -14,25 +14,65 @@ export type ProfileDocument = {
   id: string;
   type: string;
   status: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  rejectionNote: string | null;
+  reviewedAt: string | null;
+  expiresAt: string | null;
+  uploadedAt: string;
+  updatedAt: string;
   /** Set when a newer upload replaced this one; superseded documents don't count. */
   supersededAt: string | null;
+  supersededByDocumentId: string | null;
 };
 
 export type MerchantProfile = {
   id: string;
+  merchantId: string;
   businessName: string | null;
   tradingName: string | null;
   businessType: BusinessType | null;
+  businessRegistrationNo: string | null;
+  taxIdentificationNo: string | null;
+  merchantCategoryCode: string | null;
+  industryDescription: string | null;
   supportEmail: string | null;
   supportPhone: string | null;
+  websiteUrl: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
   city: string | null;
   district: string | null;
+  country: string;
+  logoUrl: string | null;
   accountStatus: AccountStatus;
   rejectionReason: string | null;
   submittedAt: string | null;
   approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
   documents: ProfileDocument[];
 };
+
+export type UpdateMerchantProfileInput = Partial<
+  Pick<
+    MerchantProfile,
+    | "businessName"
+    | "tradingName"
+    | "businessType"
+    | "businessRegistrationNo"
+    | "taxIdentificationNo"
+    | "merchantCategoryCode"
+    | "industryDescription"
+    | "supportEmail"
+    | "supportPhone"
+    | "websiteUrl"
+    | "addressLine1"
+    | "addressLine2"
+    | "city"
+    | "district"
+  >
+>;
 
 export type StatusTone = "neutral" | "info" | "success" | "warning" | "danger";
 

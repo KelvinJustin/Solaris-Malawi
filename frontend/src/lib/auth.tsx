@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 
-export type Merchant = { userId: string; email: string };
+export type Merchant = { userId: string; name: string; email: string };
 
 export type RegisterInput = { name: string; email: string; password: string; phone: string };
 
@@ -21,7 +21,7 @@ type AuthContextValue = {
   register: (input: RegisterInput) => Promise<void>;
   /**
    * Final step of registration: confirms the email with the emailed code. The server also starts the
-   * session (HTTP-only cookie). Resolves true when the session is confirmed (go to /home), or false if the
+   * session (HTTP-only cookie). Resolves true when the session is confirmed (go to /dashboard), or false if the
    * email was verified but the session could not be confirmed (send the merchant to log in).
    */
   verifyEmail: (email: string, code: string) => Promise<boolean>;

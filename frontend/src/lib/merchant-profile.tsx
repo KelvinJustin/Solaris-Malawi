@@ -7,8 +7,7 @@ import { useResource, type Resource } from "./use-resource";
 const ProfileContext = createContext<Resource<MerchantProfile> | null>(null);
 
 /**
- * Fetches GET /merchants/profile once for the whole signed-in area, so the sidebar's status
- * and the home page read the same data instead of each making their own request.
+ * Fetches GET /merchants/profile once for authenticated routes that need merchant data.
  */
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const { merchant } = useAuth();

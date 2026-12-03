@@ -9,16 +9,23 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as GuestRouteImport } from './routes/_guest'
-import { Route as AuthedHomeRouteImport } from './routes/_authed/home'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AuthedPaymentsRouteImport } from './routes/_authed/payments'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
-import { Route as GuestIndexRouteImport } from './routes/_guest/index'
+import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestRegisterRouteImport } from './routes/_guest/register'
 import { Route as GuestVerifyEmailRouteImport } from './routes/_guest/verify-email'
 import { Route as CheckoutTokenRouteImport } from './routes/checkout.$token'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
   getParentRoute: () => rootRouteImport,
@@ -27,10 +34,15 @@ const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedHomeRoute = AuthedHomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => AuthedRoute,
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SigninRoute = SigninRouteImport.update({
+  id: '/signin',
+  path: '/signin',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedPaymentsRoute = AuthedPaymentsRouteImport.update({
   id: '/payments',
@@ -42,9 +54,9 @@ const AuthedProfileRoute = AuthedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthedRoute,
 } as any)
-const GuestIndexRoute = GuestIndexRouteImport.update({
-  id: '/',
-  path: '/',
+const GuestLoginRoute = GuestLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => GuestRoute,
 } as any)
 const GuestRegisterRoute = GuestRegisterRouteImport.update({
@@ -64,75 +76,97 @@ const CheckoutTokenRoute = CheckoutTokenRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof GuestIndexRoute
-  '/home': typeof AuthedHomeRoute
+  '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
   '/payments': typeof AuthedPaymentsRoute
   '/profile': typeof AuthedProfileRoute
+  '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
   '/checkout/$token': typeof CheckoutTokenRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof GuestIndexRoute
-  '/home': typeof AuthedHomeRoute
+  '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
   '/payments': typeof AuthedPaymentsRoute
   '/profile': typeof AuthedProfileRoute
+  '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
   '/checkout/$token': typeof CheckoutTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
-  '/_authed/home': typeof AuthedHomeRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
   '/_authed/payments': typeof AuthedPaymentsRoute
   '/_authed/profile': typeof AuthedProfileRoute
+  '/_guest/login': typeof GuestLoginRoute
   '/_guest/register': typeof GuestRegisterRoute
   '/_guest/verify-email': typeof GuestVerifyEmailRoute
   '/checkout/$token': typeof CheckoutTokenRoute
-  '/_guest/': typeof GuestIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/home'
+    | '/dashboard'
+    | '/signin'
     | '/payments'
     | '/profile'
+    | '/login'
     | '/register'
     | '/verify-email'
     | '/checkout/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/home'
+    | '/dashboard'
+    | '/signin'
     | '/payments'
     | '/profile'
+    | '/login'
     | '/register'
     | '/verify-email'
     | '/checkout/$token'
   id:
     | '__root__'
+    | '/'
     | '/_authed'
     | '/_guest'
-    | '/_authed/home'
+    | '/dashboard'
+    | '/signin'
     | '/_authed/payments'
     | '/_authed/profile'
+    | '/_guest/login'
     | '/_guest/register'
     | '/_guest/verify-email'
     | '/checkout/$token'
-    | '/_guest/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AuthedRoute: typeof AuthedRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
+  DashboardRoute: typeof DashboardRoute
+  SigninRoute: typeof SigninRoute
   CheckoutTokenRoute: typeof CheckoutTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authed': {
       id: '/_authed'
       path: ''
@@ -147,12 +181,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed/home': {
-      id: '/_authed/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof AuthedHomeRouteImport
-      parentRoute: typeof AuthedRoute
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signin': {
+      id: '/signin'
+      path: '/signin'
+      fullPath: '/signin'
+      preLoaderRoute: typeof SigninRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authed/payments': {
       id: '/_authed/payments'
@@ -168,11 +209,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedProfileRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_guest/': {
-      id: '/_guest/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof GuestIndexRouteImport
+    '/_guest/login': {
+      id: '/_guest/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof GuestLoginRouteImport
       parentRoute: typeof GuestRoute
     }
     '/_guest/register': {
@@ -200,13 +241,11 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedRouteChildren {
-  AuthedHomeRoute: typeof AuthedHomeRoute
   AuthedPaymentsRoute: typeof AuthedPaymentsRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
-  AuthedHomeRoute: AuthedHomeRoute,
   AuthedPaymentsRoute: AuthedPaymentsRoute,
   AuthedProfileRoute: AuthedProfileRoute,
 }
@@ -215,22 +254,25 @@ const AuthedRouteWithChildren =
   AuthedRoute._addFileChildren(AuthedRouteChildren)
 
 interface GuestRouteChildren {
+  GuestLoginRoute: typeof GuestLoginRoute
   GuestRegisterRoute: typeof GuestRegisterRoute
   GuestVerifyEmailRoute: typeof GuestVerifyEmailRoute
-  GuestIndexRoute: typeof GuestIndexRoute
 }
 
 const GuestRouteChildren: GuestRouteChildren = {
+  GuestLoginRoute: GuestLoginRoute,
   GuestRegisterRoute: GuestRegisterRoute,
   GuestVerifyEmailRoute: GuestVerifyEmailRoute,
-  GuestIndexRoute: GuestIndexRoute,
 }
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
+  DashboardRoute: DashboardRoute,
+  SigninRoute: SigninRoute,
   CheckoutTokenRoute: CheckoutTokenRoute,
 }
 export const routeTree = rootRouteImport

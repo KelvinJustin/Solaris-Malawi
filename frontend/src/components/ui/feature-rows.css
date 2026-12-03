@@ -1,0 +1,20 @@
+.feature-row {
+  padding: clamp(3rem, 6vw, 6rem) 20px;
+  border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+}
+
+.feature-row--white {
+  background: #fff;
+}
+
+.feature-row--cream {
+  background: var(--background);
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, currentColor 3%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, currentColor 3%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.feature-row--plain {
+  background-image: none;
+}

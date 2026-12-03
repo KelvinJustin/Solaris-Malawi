@@ -91,6 +91,81 @@ export class TransactionsService {
     private readonly feePolicyService: FeePolicyService,
   ) {}
 
+  async getOverviewForMerchant(merchantId: string) {
+    const [groupedCounts, ledgerBalances, cryptoBalances] = await Promise.all([
+      this.databaseService.paymentTransaction.groupBy({
+        by: ['status'],
+        where: { merchantId },
+        _count: { _all: true },
+      }),
+      this.databaseService.ledgerAccountBalance.findMany({
+        where: {
+          account: { merchantId, code: 'MERCHANT_PENDING' },
+        },
+        select: {
+          creditTotal: true,
+          debitTotal: true,
+          account: { select: { currency: true } },
+        },
+      }),
+      this.databaseService.cryptoLedgerAccountBalance.findMany({
+        where: {
+          account: { merchantId, code: 'MERCHANT_CRYPTO_BALANCE' },
+        },
+        select: {
+          creditTotal: true,
+          debitTotal: true,
+          account: { select: { asset: true, network: true } },
+        },
+      }),
+    ]);
+
+    const countsByStatus = new Map<PaymentStatus, number>();
+    for (const group of groupedCounts) {
+      countsByStatus.set(group.status, group._count._all);
+    }
+
+    const count = (status: PaymentStatus) => countsByStatus.get(status) ?? 0;
+    const pendingPayments =
+      count(PaymentStatus.CREATED) +
+      count(PaymentStatus.PROCESSING) +
+      count(PaymentStatus.PENDING_RECONCILIATION);
+    const totalPayments = groupedCounts.reduce(
+      (total, group) => total + group._count._all,
+      0,
+    );
+    const fiatBalancesByCurrency = new Map<string, bigint>();
+    for (const balance of ledgerBalances) {
+      const current = fiatBalancesByCurrency.get(balance.account.currency) ?? 0n;
+      fiatBalancesByCurrency.set(
+        balance.account.currency,
+        current + balance.creditTotal - balance.debitTotal,
+      );
+    }
+
+    return {
+      totalPayments,
+      pendingPayments,
+      fiatBalances: [...fiatBalancesByCurrency]
+        .sort(([currencyA], [currencyB]) => currencyA.localeCompare(currencyB))
+        .map(([currency, amountMinorUnits]) => ({
+          currency,
+          amountMinorUnits: amountMinorUnits.toString(),
+        })),
+      cryptoBalances: cryptoBalances
+        .map(({ account, creditTotal, debitTotal }) => ({
+          asset: account.asset,
+          network: account.network,
+          amount: creditTotal.sub(debitTotal).toFixed(),
+        }))
+        .sort(
+          (balanceA, balanceB) =>
+            balanceA.asset.localeCompare(balanceB.asset) ||
+            (balanceA.network ?? '').localeCompare(balanceB.network ?? ''),
+        ),
+    };
+  }
+
   async findOneForMerchantApi(
     merchantId: string,
     transactionId: string,
@@ -214,7 +289,12 @@ export class TransactionsService {
         : null;
 
     return {
-      data: page.map((transaction) => this.paymentAmountResponse(transaction)),
+      data: page.map((transaction) => ({
+        ...this.paymentAmountResponse(transaction),
+        createdAt: transaction.createdAt.toISOString(),
+        description: transaction.description,
+        merchantReference: transaction.merchantReference,
+      })),
       nextCursor: next,
     };
   }

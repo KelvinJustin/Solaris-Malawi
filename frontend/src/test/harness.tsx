@@ -16,24 +16,45 @@ export const calls: { key: string; init?: RequestInit }[] = [];
 
 export const ME = "GET /v1/auth/me";
 export const PROFILE = "GET /v1/merchants/profile";
+export const OVERVIEW = "GET /v1/transactions/overview";
+export const TRANSACTIONS = "GET /v1/transactions";
+export const PAYMENT_OPTIONS = "GET /v1/transactions/payment-options";
+export const CREATE_TRANSACTION = "POST /v1/transactions";
+export const MERCHANT_API_KEYS = "GET /v1/merchants/api-keys";
 
 export const unauth = () => ({ status: 401, json: { message: "Unauthorized" } });
-export const me = { userId: "u-1", email: "merchant@example.com" };
+export const me = {
+  userId: "u-1",
+  name: "Test Merchant",
+  email: "merchant@example.com",
+};
 
 export function profileFixture(overrides: Partial<MerchantProfile> = {}): MerchantProfile {
   return {
     id: "p-1",
+    merchantId: "u-1",
     businessName: null,
     tradingName: null,
     businessType: null,
+    businessRegistrationNo: null,
+    taxIdentificationNo: null,
+    merchantCategoryCode: null,
+    industryDescription: null,
     supportEmail: null,
     supportPhone: null,
+    websiteUrl: null,
+    addressLine1: null,
+    addressLine2: null,
     city: null,
     district: null,
+    country: "MW",
+    logoUrl: null,
     accountStatus: "PENDING_SUBMISSION",
     rejectionReason: null,
     submittedAt: null,
     approvedAt: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     documents: [],
     ...overrides,
   };
@@ -46,6 +67,42 @@ export function installFakeApi() {
     for (const k of Object.keys(routes)) delete routes[k];
     // Signed-in screens load the profile; tests that care override this.
     routes[PROFILE] = () => ({ status: 200, json: profileFixture() });
+    routes[OVERVIEW] = () => ({
+      status: 200,
+      json: {
+        totalPayments: 0,
+        pendingPayments: 0,
+        fiatBalances: [],
+        cryptoBalances: [],
+      },
+    });
+    routes[TRANSACTIONS] = () => ({
+      status: 200,
+      json: { data: [], nextCursor: null },
+    });
+    routes[PAYMENT_OPTIONS] = () => ({
+      status: 200,
+      json: {
+        crypto: [
+          { currency: "usdttrc20", asset: "USDT", network: "TRC20" },
+          { currency: "btc", asset: "BTC", network: null },
+        ],
+      },
+    });
+    routes[CREATE_TRANSACTION] = () => ({
+      status: 201,
+      json: {
+        publicReference: "sp_test_payment",
+        status: "CREATED",
+        paymentType: "CRYPTO",
+        amount: "1",
+        asset: "USDT",
+        network: "TRC20",
+        checkout_url: "https://checkout.example.com/checkout/test-token",
+        expires_at: "2026-12-03T11:00:00.000Z",
+      },
+    });
+    routes[MERCHANT_API_KEYS] = () => ({ status: 200, json: [] });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {

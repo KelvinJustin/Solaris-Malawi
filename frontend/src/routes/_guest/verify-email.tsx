@@ -44,10 +44,10 @@ function VerifyEmail() {
     setSubmitting(true);
     try {
       const signedIn = await verifyEmail(email.trim(), code);
-      // A correct code verifies the email AND starts the session: straight to the merchant home page.
+      // A correct code verifies the email AND starts the session: straight to the dashboard.
       // Only if the session couldn't be confirmed do we fall back to the login page.
-      if (signedIn) await navigate({ to: "/home", replace: true });
-      else await navigate({ to: "/", search: { verified: true }, replace: true });
+      if (signedIn) await navigate({ to: "/dashboard", replace: true });
+      else await navigate({ to: "/login", search: { verified: true }, replace: true });
     } catch (err) {
       setError(verifyErrorMessage(err));
       setSubmitting(false);
@@ -84,7 +84,7 @@ function VerifyEmail() {
       subtitle={
         reason === "unverified"
           ? "Your email isn't verified yet. Enter the 6-digit code we sent you, or request a new one."
-          : "Enter the 6-digit code we emailed you to finish creating your account and go to your home page."
+          : "Enter the 6-digit code we emailed you to finish creating your account and go to your dashboard."
       }
     >
       <form className="space-y-4" onSubmit={onSubmit}>
@@ -124,7 +124,7 @@ function VerifyEmail() {
         >
           Send a new code
         </button>
-        <Link to="/" className="underline underline-offset-4">
+        <Link to="/login" className="underline underline-offset-4">
           Back to log in
         </Link>
       </div>

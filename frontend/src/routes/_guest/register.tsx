@@ -62,7 +62,7 @@ function Register() {
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Have an account?{" "}
-        <Link to="/" className="font-semibold text-foreground underline underline-offset-4">
+        <Link to="/login" className="font-semibold text-foreground underline underline-offset-4">
           Log in
         </Link>
       </p>

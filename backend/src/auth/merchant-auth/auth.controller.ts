@@ -165,13 +165,18 @@ export class AuthController {
     request: Request & {
       user: {
         userId: string;
+        name: string;
         email: string;
       };
     },
   ) {
-    // Return only the identity. request.user also carries jti/exp (needed by
-    // logout to revoke this exact token) but those are not for the client.
-    return { userId: request.user.userId, email: request.user.email };
+    // Return the merchant identity. request.user also carries jti/exp (needed
+    // by logout to revoke this exact token) but those are not for the client.
+    return {
+      userId: request.user.userId,
+      name: request.user.name,
+      email: request.user.email,
+    };
   }
 
   // POST /auth/logout
