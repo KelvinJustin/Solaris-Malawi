@@ -2,7 +2,7 @@
 
 This document is the central endpoint index for the current backend implementation. Every route is versioned under `/v1` and the app is configured with URI versioning, so requests use paths such as `/v1/auth/login` rather than `/auth/login`.
 
-Unless a route is explicitly public, a valid authentication cookie or JWT-bearing `Authorization` header is required. Merchant auth is issued in the `access_token` cookie; admin auth uses the `admin_access_token` cookie.
+Unless a route is explicitly public or identified as a merchant API route, a valid authentication cookie or JWT-bearing `Authorization` header is required. Merchant auth is issued in the `access_token` cookie; admin auth uses the `admin_access_token` cookie. Merchant API routes use server-side API keys, not JWT bearer tokens; see the [merchant integration guide](./merchantApiIntegration.md).
 
 ## 1. Route index
 
@@ -32,12 +32,23 @@ Unless a route is explicitly public, a valid authentication cookie or JWT-bearin
 | Merchants | `POST` | `/v1/merchants/documents/upload-url` | Required | JSON `type`, `contentType` | signed upload URL |
 | Merchants | `POST` | `/v1/merchants/documents/:uploadId/complete` | Required | path param `uploadId` | finalize document upload |
 | Merchants | `GET` | `/v1/merchants/documents` | Required | none | document list |
+| Merchant API keys | `POST` | `/v1/merchants/api-keys` | Merchant JWT | JSON environment and optional name/expiry | creates TEST/LIVE key and returns full Bearer key once |
+| Merchant API keys | `GET` | `/v1/merchants/api-keys` | Merchant JWT | none | credential metadata |
+| Merchant API keys | `GET` | `/v1/merchants/api-keys/:id` | Merchant JWT | path param internal credential UUID | credential metadata |
+| Merchant API keys | `DELETE` | `/v1/merchants/api-keys/:id` | Merchant JWT | path param internal credential UUID | revokes credential |
+| Merchant API | `POST` | `/v1/payment-intents` | Merchant API key | transaction DTO + `Idempotency-Key` | payment record and hosted checkout URL |
+| Merchant API | `GET` | `/v1/payment-intents/:id` | Merchant API key | public reference or internal transaction UUID | merchant-scoped transaction status |
+| Merchant API | `POST` | `/v1/merchant-api/checkout/sessions` | Merchant API key | transaction DTO + `Idempotency-Key` | payment record and hosted checkout URL |
+| Merchant API | `GET` | `/v1/merchant-api/checkout/sessions/:id` | Merchant API key | public reference or internal transaction UUID | merchant-scoped transaction status |
+| Merchant API | `GET` | `/v1/merchant-api/transactions` | Merchant API key | status, payment type, reference/date filters, cursor, limit | cursor-paginated transactions |
+| Merchant API | `GET` | `/v1/merchant-api/transactions/:transactionId` | Merchant API key | public reference or internal transaction UUID | merchant-scoped transaction details |
 | Transactions | `POST` | `/v1/transactions` | Required | MWK: `amountTambala`; crypto: `paymentType`, `provider`, `asset`, `network`, decimal-string `amount` | payment session creation |
 | Transactions | `GET` | `/v1/transactions/:reference` | Required | path param `reference` | transaction details |
 | Checkout | `GET` | `/v1/checkout/:token` | Public | path param `token` | public checkout session metadata |
 | Checkout | `POST` | `/v1/checkout/:token/pay` | Public | Mobile money: `provider`, `phoneNumber`; NOWPayments: `provider` only (crypto denomination was selected at transaction creation) | provider payment initiation; crypto success includes payment instructions |
 | Provider callbacks | `POST` | `/v1/provider-callbacks` | Public, signed | raw JSON body + callback headers | callback acknowledgement |
 | NOWPayments | `POST` | `/v1/provider-callbacks/nowpayments` | Public, signed | NOWPayments IPN body + `x-nowpayments-sig` | IPN acknowledgement |
+| OneKhusa | `POST` | `/v1/provider-callbacks/onekhusa` | Public, signed | raw JSON body + three `x-onekhusa-*` headers | event acknowledgement/reconciliation status |
 | Settlements | `POST` | `/v1/admin/settlements/provider-imports/normalized` | Admin `OPERATIONS` | normalized provider batch | imported batch |
 | Settlements | `POST` | `/v1/admin/settlements/bank-statements/normalized` | Admin `OPERATIONS` | normalized bank statement | imported statement |
 | Settlements | `POST` | `/v1/admin/settlements/:batchId/reconcile` | Admin `OPERATIONS` | batch identifier | reconciliation result |
@@ -51,6 +62,7 @@ Unless a route is explicitly public, a valid authentication cookie or JWT-bearin
 - [AdminAuthModule.md](./AdminAuthModule.md)
 - [adminModule.md](./adminModule.md)
 - [merchantModule.md](./merchantModule.md)
+- [merchantApiIntegration.md](./merchantApiIntegration.md)
 - [transactionsModule.md](./transactionsModule.md)
 - [nowpaymentsIntegration.md](./nowpaymentsIntegration.md)
 - [overview.md](./overview.md)
@@ -59,15 +71,20 @@ Unless a route is explicitly public, a valid authentication cookie or JWT-bearin
 
 - JSON payloads are validated by NestJS `ValidationPipe` with `whitelist` and `forbidNonWhitelisted` enabled.
 - Request bodies must match the DTO field names exactly.
-- Provider callback endpoints have provider-specific signature contracts. The generic provider callback verifies its raw-body signature; NOWPayments verifies its `x-nowpayments-sig` IPN signature before processing the payload.
+- Provider callback endpoints have provider-specific signature contracts. The generic provider callback verifies its raw-body signature; NOWPayments verifies its `x-nowpayments-sig` IPN signature; OneKhusa verifies an event-specific HMAC-SHA512 signature over the exact raw body and checks the merchant-account header.
 - Public checkout links are short-lived and expire after 30 minutes by default.
 - MWK payment amounts use tambala. Crypto transaction amounts use positive decimal strings in the selected asset; see the [NOWPayments integration guide](./nowpaymentsIntegration.md).
+- Merchant API credentials are server-side credentials, separate from merchant JWT cookies. Use `Authorization: Bearer <full-api-key>` for new integrations; legacy signed `X-Solaris-*` requests remain supported.
+- TEST/LIVE key labels do not currently provide isolated payment data or downstream provider environments. Transaction creation requires an approved merchant in either mode.
+- Merchant-configured outgoing webhooks are not implemented. Query payment status using the authenticated merchant API until delivery support is added.
 
 ## 4. Notes for frontend and integration clients
 
 - Always include `credentials: 'include'` when using cookie-based auth endpoints.
 - All auth cookies are `HttpOnly` and should not be read from JavaScript.
 - The transaction creation flow is idempotent only when the same `Idempotency-Key` header is reused with identical payload data.
+- Merchant API keys are created/managed with a merchant JWT session; the complete API key is displayed only in the creation response. The transaction request itself uses the merchant API credential.
 - Callback providers must send `x-provider-timestamp` and `x-provider-signature`; the server rejects stale or invalid signatures.
 - NOWPayments asset, network, and amount are fixed when the merchant creates a transaction. Accepted initiation returns payment instructions but does not mean payment has completed. See [nowpaymentsIntegration.md](./nowpaymentsIntegration.md) for the API flow and IPN lifecycle.
+- OneKhusa Direct Push is registered behind Airtel Money and TNM Mpamba. The event callbacks are `pushpayment.success`, `pushpayment.failed`, and `pushpayment.reversed`; see [onekhusaIntegration.md](./onekhusaIntegration.md) for headers, secrets, and lifecycle behavior.
 - Settlement import/reconciliation endpoints accept normalized data only. Provider- and bank-specific parsers are not included until documented formats and sanitized samples are available. Operations users import/reconcile/allocate; super admins approve/post.

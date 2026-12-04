@@ -1,0 +1,21 @@
+info:
+  name: Revoke API Key
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/merchants/api-keys/{{apiKeyInternalId}}"
+  auth: inherit
+
+runtime:
+  variables:
+    - name: apiKeyInternalId
+      value: 4ea77673-65b3-4d60-8641-e7f518cf767d
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

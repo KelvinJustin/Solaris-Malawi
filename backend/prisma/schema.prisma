@@ -31,6 +31,16 @@ enum AccountStatus {
   SUSPENDED
 }
 
+enum MerchantApiKeyEnvironment {
+  TEST
+  LIVE
+}
+
+enum MerchantApiKeyStatus {
+  ACTIVE
+  REVOKED
+}
+
 // Identifies the actor responsible for changing a merchant profile or review state.
 enum ProfileActorType {
   MERCHANT
@@ -86,6 +96,7 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
   PENDING_RECONCILIATION
+  REVERSED
 }
 
 // Tracks the lifecycle state of a hosted checkout session URL.
@@ -116,6 +127,7 @@ enum PaymentAttemptStatus {
   SUCCEEDED
   FAILED
   UNKNOWN
+  REVERSED
 }
 
 enum FeeType {
@@ -152,6 +164,7 @@ enum LedgerAccountStatus {
 
 enum LedgerTransactionType {
   PAYMENT_CAPTURE
+  PAYMENT_REVERSAL
   PROVIDER_SETTLEMENT
 }
 
@@ -255,8 +268,34 @@ model Merchant {
   paymentTransactions PaymentTransaction[]
   feePolicies         FeePolicy[]
   ledgerAccounts      LedgerAccount[]
+  apiKeys             MerchantApiKey[]
 
   @@map("merchants")
+}
+
+model MerchantApiKey {
+  id                String                   @id @default(uuid()) @db.Uuid
+  merchantId        String                   @db.Uuid
+  keyId             String                   @unique
+  secretCiphertext  String
+  secretIv          String
+  secretAuthTag     String
+  secretFingerprint String
+  environment       MerchantApiKeyEnvironment
+  status            MerchantApiKeyStatus     @default(ACTIVE)
+  name              String?
+  secretKeyVersion  Int                      @default(1)
+  lastUsedAt        DateTime?
+  expiresAt         DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+
+  @@index([merchantId, environment, status])
+  @@index([merchantId, createdAt])
+  @@map("merchant_api_keys")
 }
 
 // Shared identity and lifecycle. Denomination-specific financial data lives in
@@ -266,7 +305,7 @@ model PaymentTransaction {
   publicReference String      @unique // Solaris-generated; never expose the DB id externally.
   merchantId      String      @db.Uuid
   paymentType     PaymentType @default(MWK)
-  status          PaymentStatus @default(CREATED)
+  status          PaymentStatus   @default(CREATED)
   provider        PaymentProvider?
   providerReference String?
   customerPhone   String?
@@ -289,6 +328,7 @@ model PaymentTransaction {
   cryptoDetail     CryptoPaymentDetail?
   legacyMwkSnapshot LegacyMwkPaymentSnapshot?
   settlementItems  ProviderSettlementItem[]
+  oneKhusaWebhookEvents OneKhusaWebhookEvent[]
 
   @@unique([merchantId, idempotencyKey])
   @@unique([provider, providerReference])
@@ -328,6 +368,7 @@ model PaymentAttempt {
   attemptNumber     Int
   provider          PaymentProvider
   status            PaymentAttemptStatus @default(STARTED)
+  providerRequestReference String?              @map("provider_request_reference")
   providerReference String?
   failureCode       String?
   failureMessage    String?
@@ -338,9 +379,36 @@ model PaymentAttempt {
   transaction PaymentTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
 
   @@unique([transactionId, attemptNumber])
+  @@unique([provider, providerRequestReference], map: "payment_attempts_provider_provider_request_reference_key")
   @@index([provider, providerReference])
   @@index([status, startedAt])
   @@map("payment_attempts")
+}
+
+model OneKhusaWebhookEvent {
+  id                         String   @id @default(uuid()) @db.Uuid
+  eventHash                  String   @unique @map("event_hash")
+  event                      String
+  processingStatus           String   @default("PROCESSING") @map("processing_status")
+  merchantAccountNumber      String   @map("merchant_account_number")
+  connectorId                Int      @map("connector_id")
+  sourceReferenceNumber      String?  @map("source_reference_number")
+  merchantReferenceNumber    String?  @map("merchant_reference_number")
+  transactionReferenceNumber String? @map("transaction_reference_number")
+  transactionAmount          String?  @map("transaction_amount")
+  transactionStatusCode      String?  @map("transaction_status_code")
+  responseCode               String   @map("response_code")
+  paymentTransactionId       String?  @db.Uuid @map("payment_transaction_id")
+  processingMessage          String?  @map("processing_message")
+  receivedAt                 DateTime @default(now()) @map("received_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([processingStatus, receivedAt])
+  @@index([sourceReferenceNumber])
+  @@index([paymentTransactionId, receivedAt])
+  @@map("onekhusa_webhook_events")
 }
 
 // Privileged platform identity. Provisioned internally — no public registration.

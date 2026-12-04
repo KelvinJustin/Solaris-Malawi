@@ -12,6 +12,7 @@ describe('ProviderCallbacksController', () => {
   const providerCallbacksService = {
     handleCallback: vi.fn(),
     handleNowPaymentsCallback: vi.fn(),
+    handleOneKhusaCallback: vi.fn(),
   };
 
   const previousIpnSecret = process.env.NOWPAYMENTS_IPN_SECRET;
@@ -142,6 +143,54 @@ describe('ProviderCallbacksController', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(
       providerCallbacksService.handleNowPaymentsCallback,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('forwards the OneKhusa raw body and event headers to the callback service', async () => {
+    const payload = {
+      connectorId: 550044,
+      sourceReferenceNumber: 'DII338KORK1',
+      transactionReferenceNumber: '260921VK4NEG9V',
+      transactionAmount: 15000,
+      transactionStatusCode: 'S',
+      responseCode: 'S100',
+    };
+    const rawBody = Buffer.from(JSON.stringify(payload));
+    const result = { received: true, duplicate: false };
+    providerCallbacksService.handleOneKhusaCallback.mockResolvedValue(result);
+
+    await expect(
+      controller.handleOneKhusaCallback(
+        payload,
+        { rawBody } as any,
+        'pushpayment.success',
+        'signature',
+        '54625678',
+      ),
+    ).resolves.toEqual(result);
+    expect(
+      providerCallbacksService.handleOneKhusaCallback,
+    ).toHaveBeenCalledWith({
+      event: 'pushpayment.success',
+      signature: 'signature',
+      merchantAccountNumber: '54625678',
+      rawBody,
+      payload,
+    });
+  });
+
+  it('rejects OneKhusa callbacks when the raw request body is unavailable', async () => {
+    await expect(
+      controller.handleOneKhusaCallback(
+        {},
+        {} as any,
+        'pushpayment.success',
+        'signature',
+        '54625678',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(
+      providerCallbacksService.handleOneKhusaCallback,
     ).not.toHaveBeenCalled();
   });
 });

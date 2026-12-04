@@ -8,7 +8,7 @@ http:
   url: "{{baseUrl}}/v1/checkout/:token"
   params:
     - name: token
-      value: "{{checkoutToken}}"
+      value: Hmk4OUM6MOcsCmUniZWVC1Woi8r00dw0GpxzCMt3rTw
       type: path
   auth: inherit
 

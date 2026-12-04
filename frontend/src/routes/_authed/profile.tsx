@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/states";
 
 export const Route = createFileRoute("/_authed/profile")({
-  head: () => ({ meta: [{ title: "Business profile — SmartPay Malawi" }] }),
+  head: () => ({ meta: [{ title: "Business profile | Solaris" }] }),
   component: BusinessProfile,
 });
 
@@ -18,8 +18,8 @@ function BusinessProfile() {
         title="Editing your profile isn't in the app yet"
         description="This is where you'll add your business details and documents, then submit them for review."
         action={
-          <Link to="/home" className="btn-secondary">
-            Back to home
+          <Link to="/dashboard" className="btn-secondary">
+            Back to dashboard
           </Link>
         }
       />

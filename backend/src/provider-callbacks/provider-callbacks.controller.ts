@@ -83,4 +83,27 @@ export class ProviderCallbacksController {
 
           return this.providerCallbacksService.handleNowPaymentsCallback(losslessBody);
     }
+
+    @Post('onekhusa')
+    @HttpCode(HttpStatus.OK)
+    async handleOneKhusaCallback(
+        @Body() payload: unknown,
+        @Req() request: RawBodyRequest<Request>,
+        @Headers('x-onekhusa-webhook-event') event: string | undefined,
+        @Headers('x-onekhusa-webhook-signature') signature: string | undefined,
+        @Headers('x-onekhusa-merchant-account-number')
+        merchantAccountNumber: string | undefined,
+    ) {
+        if (!request.rawBody) {
+            throw new BadRequestException('Raw request body is unavailable');
+        }
+
+        return this.providerCallbacksService.handleOneKhusaCallback({
+            event,
+            signature,
+            merchantAccountNumber,
+            rawBody: request.rawBody,
+            payload,
+        });
+    }
 }

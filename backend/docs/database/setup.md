@@ -136,6 +136,6 @@ The app expects a working PostgreSQL database before it can initialize. The `Dat
 
 ## 8. Local development note
 
-The Docker Compose setup in this repository does not include a PostgreSQL container. The app depends on a reachable database via `DATABASE_URL`. Compose starts Redis, but the current backend source does not use it.
+The Docker Compose setup in this repository does not include a PostgreSQL container. The app depends on a reachable database via `DATABASE_URL`. Compose starts Redis, which the backend uses for replay protection on the legacy HMAC merchant API authentication path. Bearer API-key authentication does not depend on Redis.
 
-This is intentional and should be reflected in local setup instructions.
+For local development, Redis is only required when exercising legacy HMAC merchant API authentication.

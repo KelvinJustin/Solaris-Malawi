@@ -8,8 +8,8 @@ import { useAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/merchant-profile";
 import { cn } from "@/lib/utils";
 
-const NAV: { to: "/home" | "/payments" | "/profile"; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
-  { to: "/home", label: "Home", icon: HomeIcon },
+const NAV: { to: "/dashboard" | "/payments" | "/profile"; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { to: "/dashboard", label: "Dashboard", icon: HomeIcon },
   { to: "/payments", label: "Payments", icon: PaymentsIcon },
   { to: "/profile", label: "Business profile", icon: StoreIcon },
 ];
@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Phone top bar. The sidebar below is the same element on every screen size. */}
       <div className="sticky top-0 z-20 col-start-2 flex h-16 items-center justify-between border-b bg-background/90 px-5 backdrop-blur lg:hidden">
-        <Link to="/home" aria-label="SmartPay home">
+        <Link to="/dashboard" aria-label="Solaris home">
           <img src={logo} alt="" className="h-8 w-auto" />
         </Link>
         <button
@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <div className="flex items-center justify-between px-2">
-          <Link to="/home" aria-label="SmartPay home">
+          <Link to="/dashboard" aria-label="Solaris home">
             <img src={logo} alt="" className="h-12 w-auto" />
           </Link>
           <button

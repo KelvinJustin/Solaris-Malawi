@@ -30,11 +30,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     jti: string;
     exp: number;
   }) {
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
     // Reject malformed tokens before querying the database.
     if (
-      !payload.sub ||
+      !uuidPattern.test(payload.sub) ||
       !payload.email ||
-      !payload.jti ||
+      !uuidPattern.test(payload.jti) ||
       !Number.isInteger(payload.exp) ||
       payload.exp <= Math.floor(Date.now() / 1000)
     ) {
@@ -56,6 +59,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub },
       select: {
         id: true,
+        name: true,
         email: true,
         deletedAt: true,
         profile: {
@@ -78,6 +82,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Preserve token metadata so logout can revoke this exact JWT.
     return {
       userId: merchant.id,
+      name: merchant.name,
       email: merchant.email,
       jti: payload.jti,
       exp: payload.exp,

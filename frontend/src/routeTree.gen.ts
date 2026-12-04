@@ -9,15 +9,32 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as GuestRouteImport } from './routes/_guest'
-import { Route as AuthedHomeRouteImport } from './routes/_authed/home'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as SigninRouteImport } from './routes/signin'
+import { Route as AuthedApiLogsRouteImport } from './routes/_authed/api-logs'
+import { Route as AuthedIntegrationsRouteImport } from './routes/_authed/integrations'
+import { Route as AuthedPaymentLinksRouteImport } from './routes/_authed/payment-links'
+import { Route as AuthedPaymentMethodsRouteImport } from './routes/_authed/payment-methods'
 import { Route as AuthedPaymentsRouteImport } from './routes/_authed/payments'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
-import { Route as GuestIndexRouteImport } from './routes/_guest/index'
+import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
+import { Route as AuthedSupportRouteImport } from './routes/_authed/support'
+import { Route as AuthedVerificationRouteImport } from './routes/_authed/verification'
+import { Route as AuthedWebhooksRouteImport } from './routes/_authed/webhooks'
+import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestRegisterRouteImport } from './routes/_guest/register'
 import { Route as GuestVerifyEmailRouteImport } from './routes/_guest/verify-email'
+import { Route as CheckoutTokenRouteImport } from './routes/checkout.$token'
+import { Route as AuthedPaymentsReferenceRouteImport } from './routes/_authed/payments.$reference'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
   getParentRoute: () => rootRouteImport,
@@ -26,9 +43,34 @@ const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedHomeRoute = AuthedHomeRouteImport.update({
-  id: '/home',
-  path: '/home',
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SigninRoute = SigninRouteImport.update({
+  id: '/signin',
+  path: '/signin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedApiLogsRoute = AuthedApiLogsRouteImport.update({
+  id: '/api-logs',
+  path: '/api-logs',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedIntegrationsRoute = AuthedIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedPaymentLinksRoute = AuthedPaymentLinksRouteImport.update({
+  id: '/payment-links',
+  path: '/payment-links',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedPaymentMethodsRoute = AuthedPaymentMethodsRouteImport.update({
+  id: '/payment-methods',
+  path: '/payment-methods',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedPaymentsRoute = AuthedPaymentsRouteImport.update({
@@ -41,9 +83,29 @@ const AuthedProfileRoute = AuthedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthedRoute,
 } as any)
-const GuestIndexRoute = GuestIndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSupportRoute = AuthedSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedVerificationRoute = AuthedVerificationRouteImport.update({
+  id: '/verification',
+  path: '/verification',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedWebhooksRoute = AuthedWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const GuestLoginRoute = GuestLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => GuestRoute,
 } as any)
 const GuestRegisterRoute = GuestRegisterRouteImport.update({
@@ -56,59 +118,163 @@ const GuestVerifyEmailRoute = GuestVerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => GuestRoute,
 } as any)
+const CheckoutTokenRoute = CheckoutTokenRouteImport.update({
+  id: '/checkout/$token',
+  path: '/checkout/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedPaymentsReferenceRoute = AuthedPaymentsReferenceRouteImport.update({
+  id: '/$reference',
+  path: '/$reference',
+  getParentRoute: () => AuthedPaymentsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof GuestIndexRoute
-  '/home': typeof AuthedHomeRoute
-  '/payments': typeof AuthedPaymentsRoute
+  '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
+  '/api-logs': typeof AuthedApiLogsRoute
+  '/integrations': typeof AuthedIntegrationsRoute
+  '/payment-links': typeof AuthedPaymentLinksRoute
+  '/payment-methods': typeof AuthedPaymentMethodsRoute
+  '/payments': typeof AuthedPaymentsRouteWithChildren
   '/profile': typeof AuthedProfileRoute
+  '/settings': typeof AuthedSettingsRoute
+  '/support': typeof AuthedSupportRoute
+  '/verification': typeof AuthedVerificationRoute
+  '/webhooks': typeof AuthedWebhooksRoute
+  '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
+  '/payments/$reference': typeof AuthedPaymentsReferenceRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof GuestIndexRoute
-  '/home': typeof AuthedHomeRoute
-  '/payments': typeof AuthedPaymentsRoute
+  '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
+  '/api-logs': typeof AuthedApiLogsRoute
+  '/integrations': typeof AuthedIntegrationsRoute
+  '/payment-links': typeof AuthedPaymentLinksRoute
+  '/payment-methods': typeof AuthedPaymentMethodsRoute
+  '/payments': typeof AuthedPaymentsRouteWithChildren
   '/profile': typeof AuthedProfileRoute
+  '/settings': typeof AuthedSettingsRoute
+  '/support': typeof AuthedSupportRoute
+  '/verification': typeof AuthedVerificationRoute
+  '/webhooks': typeof AuthedWebhooksRoute
+  '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
   '/verify-email': typeof GuestVerifyEmailRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
+  '/payments/$reference': typeof AuthedPaymentsReferenceRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
-  '/_authed/home': typeof AuthedHomeRoute
-  '/_authed/payments': typeof AuthedPaymentsRoute
+  '/dashboard': typeof DashboardRoute
+  '/signin': typeof SigninRoute
+  '/_authed/api-logs': typeof AuthedApiLogsRoute
+  '/_authed/integrations': typeof AuthedIntegrationsRoute
+  '/_authed/payment-links': typeof AuthedPaymentLinksRoute
+  '/_authed/payment-methods': typeof AuthedPaymentMethodsRoute
+  '/_authed/payments': typeof AuthedPaymentsRouteWithChildren
   '/_authed/profile': typeof AuthedProfileRoute
+  '/_authed/settings': typeof AuthedSettingsRoute
+  '/_authed/support': typeof AuthedSupportRoute
+  '/_authed/verification': typeof AuthedVerificationRoute
+  '/_authed/webhooks': typeof AuthedWebhooksRoute
+  '/_guest/login': typeof GuestLoginRoute
   '/_guest/register': typeof GuestRegisterRoute
   '/_guest/verify-email': typeof GuestVerifyEmailRoute
-  '/_guest/': typeof GuestIndexRoute
+  '/checkout/$token': typeof CheckoutTokenRoute
+  '/_authed/payments/$reference': typeof AuthedPaymentsReferenceRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/home' | '/payments' | '/profile' | '/register' | '/verify-email'
+    | '/'
+    | '/dashboard'
+    | '/signin'
+    | '/api-logs'
+    | '/integrations'
+    | '/payment-links'
+    | '/payment-methods'
+    | '/payments'
+    | '/profile'
+    | '/settings'
+    | '/support'
+    | '/verification'
+    | '/webhooks'
+    | '/login'
+    | '/register'
+    | '/verify-email'
+    | '/checkout/$token'
+    | '/payments/$reference'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/home' | '/payments' | '/profile' | '/register' | '/verify-email'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/signin'
+    | '/api-logs'
+    | '/integrations'
+    | '/payment-links'
+    | '/payment-methods'
+    | '/payments'
+    | '/profile'
+    | '/settings'
+    | '/support'
+    | '/verification'
+    | '/webhooks'
+    | '/login'
+    | '/register'
+    | '/verify-email'
+    | '/checkout/$token'
+    | '/payments/$reference'
   id:
     | '__root__'
+    | '/'
     | '/_authed'
     | '/_guest'
-    | '/_authed/home'
+    | '/dashboard'
+    | '/signin'
+    | '/_authed/api-logs'
+    | '/_authed/integrations'
+    | '/_authed/payment-links'
+    | '/_authed/payment-methods'
     | '/_authed/payments'
     | '/_authed/profile'
+    | '/_authed/settings'
+    | '/_authed/support'
+    | '/_authed/verification'
+    | '/_authed/webhooks'
+    | '/_guest/login'
     | '/_guest/register'
     | '/_guest/verify-email'
-    | '/_guest/'
+    | '/checkout/$token'
+    | '/_authed/payments/$reference'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AuthedRoute: typeof AuthedRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
+  DashboardRoute: typeof DashboardRoute
+  SigninRoute: typeof SigninRoute
+  CheckoutTokenRoute: typeof CheckoutTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authed': {
       id: '/_authed'
       path: ''
@@ -123,11 +289,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed/home': {
-      id: '/_authed/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof AuthedHomeRouteImport
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signin': {
+      id: '/signin'
+      path: '/signin'
+      fullPath: '/signin'
+      preLoaderRoute: typeof SigninRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/api-logs': {
+      id: '/_authed/api-logs'
+      path: '/api-logs'
+      fullPath: '/api-logs'
+      preLoaderRoute: typeof AuthedApiLogsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/integrations': {
+      id: '/_authed/integrations'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof AuthedIntegrationsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/payment-links': {
+      id: '/_authed/payment-links'
+      path: '/payment-links'
+      fullPath: '/payment-links'
+      preLoaderRoute: typeof AuthedPaymentLinksRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/payment-methods': {
+      id: '/_authed/payment-methods'
+      path: '/payment-methods'
+      fullPath: '/payment-methods'
+      preLoaderRoute: typeof AuthedPaymentMethodsRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/payments': {
@@ -144,11 +345,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedProfileRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_guest/': {
-      id: '/_guest/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof GuestIndexRouteImport
+    '/_authed/settings': {
+      id: '/_authed/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthedSettingsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/support': {
+      id: '/_authed/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof AuthedSupportRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/verification': {
+      id: '/_authed/verification'
+      path: '/verification'
+      fullPath: '/verification'
+      preLoaderRoute: typeof AuthedVerificationRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/webhooks': {
+      id: '/_authed/webhooks'
+      path: '/webhooks'
+      fullPath: '/webhooks'
+      preLoaderRoute: typeof AuthedWebhooksRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_guest/login': {
+      id: '/_guest/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof GuestLoginRouteImport
       parentRoute: typeof GuestRoute
     }
     '/_guest/register': {
@@ -165,41 +394,85 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestVerifyEmailRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/checkout/$token': {
+      id: '/checkout/$token'
+      path: '/checkout/$token'
+      fullPath: '/checkout/$token'
+      preLoaderRoute: typeof CheckoutTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/payments/$reference': {
+      id: '/_authed/payments/$reference'
+      path: '/$reference'
+      fullPath: '/payments/$reference'
+      preLoaderRoute: typeof AuthedPaymentsReferenceRouteImport
+      parentRoute: typeof AuthedPaymentsRoute
+    }
   }
 }
 
+interface AuthedPaymentsRouteChildren {
+  AuthedPaymentsReferenceRoute: typeof AuthedPaymentsReferenceRoute
+}
+
+const AuthedPaymentsRouteChildren: AuthedPaymentsRouteChildren = {
+  AuthedPaymentsReferenceRoute: AuthedPaymentsReferenceRoute,
+}
+
+const AuthedPaymentsRouteWithChildren = AuthedPaymentsRoute._addFileChildren(
+  AuthedPaymentsRouteChildren,
+)
+
 interface AuthedRouteChildren {
-  AuthedHomeRoute: typeof AuthedHomeRoute
-  AuthedPaymentsRoute: typeof AuthedPaymentsRoute
+  AuthedApiLogsRoute: typeof AuthedApiLogsRoute
+  AuthedIntegrationsRoute: typeof AuthedIntegrationsRoute
+  AuthedPaymentLinksRoute: typeof AuthedPaymentLinksRoute
+  AuthedPaymentMethodsRoute: typeof AuthedPaymentMethodsRoute
+  AuthedPaymentsRoute: typeof AuthedPaymentsRouteWithChildren
   AuthedProfileRoute: typeof AuthedProfileRoute
+  AuthedSettingsRoute: typeof AuthedSettingsRoute
+  AuthedSupportRoute: typeof AuthedSupportRoute
+  AuthedVerificationRoute: typeof AuthedVerificationRoute
+  AuthedWebhooksRoute: typeof AuthedWebhooksRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
-  AuthedHomeRoute: AuthedHomeRoute,
-  AuthedPaymentsRoute: AuthedPaymentsRoute,
+  AuthedApiLogsRoute: AuthedApiLogsRoute,
+  AuthedIntegrationsRoute: AuthedIntegrationsRoute,
+  AuthedPaymentLinksRoute: AuthedPaymentLinksRoute,
+  AuthedPaymentMethodsRoute: AuthedPaymentMethodsRoute,
+  AuthedPaymentsRoute: AuthedPaymentsRouteWithChildren,
   AuthedProfileRoute: AuthedProfileRoute,
+  AuthedSettingsRoute: AuthedSettingsRoute,
+  AuthedSupportRoute: AuthedSupportRoute,
+  AuthedVerificationRoute: AuthedVerificationRoute,
+  AuthedWebhooksRoute: AuthedWebhooksRoute,
 }
 
 const AuthedRouteWithChildren =
   AuthedRoute._addFileChildren(AuthedRouteChildren)
 
 interface GuestRouteChildren {
+  GuestLoginRoute: typeof GuestLoginRoute
   GuestRegisterRoute: typeof GuestRegisterRoute
   GuestVerifyEmailRoute: typeof GuestVerifyEmailRoute
-  GuestIndexRoute: typeof GuestIndexRoute
 }
 
 const GuestRouteChildren: GuestRouteChildren = {
+  GuestLoginRoute: GuestLoginRoute,
   GuestRegisterRoute: GuestRegisterRoute,
   GuestVerifyEmailRoute: GuestVerifyEmailRoute,
-  GuestIndexRoute: GuestIndexRoute,
 }
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
+  DashboardRoute: DashboardRoute,
+  SigninRoute: SigninRoute,
+  CheckoutTokenRoute: CheckoutTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

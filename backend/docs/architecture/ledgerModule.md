@@ -11,7 +11,7 @@ The implementation enforces these rules:
 - Every posted transaction has at least two positive entries.
 - Total debits equal total credits, and every entry uses the transaction currency.
 - MWK payment amounts are integer tambala (`100 tambala = 1 MWK`). Persisted MWK entry amounts use PostgreSQL `BIGINT` / Prisma `BigInt`; crypto entries use exact decimal amounts in the original asset/network.
-- A posted transaction and its entries cannot be changed or deleted. Corrections require a future compensating posting flow; direct edits are not supported.
+- A posted transaction and its entries cannot be changed or deleted. OneKhusa-confirmed MWK reversals use an immutable, balanced compensating posting; direct edits are not supported.
 - One payment-success posting is permitted per payment, enforced by the unique tuple `sourceType`, `sourceId`, and `postingPurpose`.
 - Projection updates and ledger entries are committed atomically.
 
@@ -29,12 +29,13 @@ Implemented now:
 - Account debit/credit balance projections.
 - Controlled, dry-run-first historical successful-payment backfill.
 - Provider-neutral settlement reconciliation and bank-receipt posting after approval.
+- Compensating ledger posting for confirmed OneKhusa reversals.
 
 Not implemented in this phase:
 
 - Provider- or bank-specific statement parsers and external report format handling.
 - Merchant funds release from pending to available.
-- Withdrawals, refunds, chargebacks, reversals, or manual adjustments.
+- Withdrawals, refunds, chargebacks, non-OneKhusa reversals, or manual adjustments.
 - Merchant/admin ledger or balance API endpoints.
 - An asynchronous posting worker or outbox for ledger posting.
 
@@ -80,6 +81,25 @@ For example, for a MWK 1,000.00 payment with a MWK 20.00 merchant-absorbed fee:
 The debit of `100,000` equals the two credits (`98,000 + 2,000`). With the initial ZERO policy, the full amount is credited to merchant pending settlement and no zero-value revenue entry is created.
 
 The provider-clearing debit represents an amount receivable from the provider. Bank-receipt settlement posting clears this receivable against bank evidence. Release to an available balance and payment to a merchant remain separate accounting events that are not implemented.
+
+### OneKhusa reversal
+
+A verified `pushpayment.reversed` callback can reverse only a previously
+`SUCCEEDED` OneKhusa MWK payment whose source reference, provider transaction
+reference, connector, amount, and currency all match the stored attempt.
+`LedgerPostingService.reverseSuccessfulPayment` reads the original posted
+capture and writes a new `PAYMENT_REVERSAL` transaction with the direction of
+every original entry inverted. It keeps the original payment's account and
+amount snapshots, so the reversal is balanced and does not recalculate fees.
+The unique source tuple `PAYMENT` / payment ID / `REVERSAL` makes the journal
+idempotent. Payment and attempt status become `REVERSED` in the same database
+transaction as the compensating entries and balance projection updates.
+
+An uncorrelated reversal, or one received before Solaris has confirmed success,
+is retained as a `PENDING_RECONCILIATION` webhook event and does not alter
+payment or ledger state. This automatic reversal behavior applies only to
+OneKhusa-confirmed reversals; other refund and dispute sources require a
+separate reviewed workflow.
 
 `LedgerAccountBalance` stores debit and credit totals independently. For a debit-normal account its displayed balance is `debitTotal - creditTotal`; for a credit-normal account it is `creditTotal - debitTotal`. The totals are updated in the posting transaction and must equal the corresponding sums of entries in `POSTED` ledger transactions. Ledger entries remain the accounting source of truth.
 

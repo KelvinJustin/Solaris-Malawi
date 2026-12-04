@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   PaymentAttemptStatus,
@@ -90,6 +90,214 @@ export class TransactionsService {
     private readonly paymentProviderRegistry: PaymentProviderRegistry,
     private readonly feePolicyService: FeePolicyService,
   ) {}
+
+  async getOverviewForMerchant(merchantId: string) {
+    const [groupedCounts, ledgerBalances, cryptoBalances] = await Promise.all([
+      this.databaseService.paymentTransaction.groupBy({
+        by: ['status'],
+        where: { merchantId },
+        _count: { _all: true },
+      }),
+      this.databaseService.ledgerAccountBalance.findMany({
+        where: {
+          account: { merchantId, code: 'MERCHANT_PENDING' },
+        },
+        select: {
+          creditTotal: true,
+          debitTotal: true,
+          account: { select: { currency: true } },
+        },
+      }),
+      this.databaseService.cryptoLedgerAccountBalance.findMany({
+        where: {
+          account: { merchantId, code: 'MERCHANT_CRYPTO_BALANCE' },
+        },
+        select: {
+          creditTotal: true,
+          debitTotal: true,
+          account: { select: { asset: true, network: true } },
+        },
+      }),
+    ]);
+
+    const countsByStatus = new Map<PaymentStatus, number>();
+    for (const group of groupedCounts) {
+      countsByStatus.set(group.status, group._count._all);
+    }
+
+    const count = (status: PaymentStatus) => countsByStatus.get(status) ?? 0;
+    const pendingPayments =
+      count(PaymentStatus.CREATED) +
+      count(PaymentStatus.PROCESSING) +
+      count(PaymentStatus.PENDING_RECONCILIATION);
+    const totalPayments = groupedCounts.reduce(
+      (total, group) => total + group._count._all,
+      0,
+    );
+    const fiatBalancesByCurrency = new Map<string, bigint>();
+    for (const balance of ledgerBalances) {
+      const current = fiatBalancesByCurrency.get(balance.account.currency) ?? 0n;
+      fiatBalancesByCurrency.set(
+        balance.account.currency,
+        current + balance.creditTotal - balance.debitTotal,
+      );
+    }
+
+    return {
+      totalPayments,
+      pendingPayments,
+      fiatBalances: [...fiatBalancesByCurrency]
+        .sort(([currencyA], [currencyB]) => currencyA.localeCompare(currencyB))
+        .map(([currency, amountMinorUnits]) => ({
+          currency,
+          amountMinorUnits: amountMinorUnits.toString(),
+        })),
+      cryptoBalances: cryptoBalances
+        .map(({ account, creditTotal, debitTotal }) => ({
+          asset: account.asset,
+          network: account.network,
+          amount: creditTotal.sub(debitTotal).toFixed(),
+        }))
+        .sort(
+          (balanceA, balanceB) =>
+            balanceA.asset.localeCompare(balanceB.asset) ||
+            (balanceA.network ?? '').localeCompare(balanceB.network ?? ''),
+        ),
+    };
+  }
+
+  async findOneForMerchantApi(
+    merchantId: string,
+    transactionId: string,
+  ) {
+    const transaction = await this.databaseService.paymentTransaction.findFirst({
+      where: {
+        merchantId,
+        OR: [
+          { id: transactionId },
+          { publicReference: transactionId },
+        ],
+      },
+      include: {
+        mwkDetail: true,
+        cryptoDetail: true,
+      },
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found.');
+    }
+    return this.paymentAmountResponse(transaction);
+  }
+
+  async listForMerchantApi(
+    merchantId: string,
+    filters: {
+      status?: PaymentStatus;
+      paymentMethod?: PaymentType;
+      reference?: string;
+      from?: Date;
+      to?: Date;
+      cursor?: string;
+      limit: number;
+    },
+  ) {
+    let cursorFilter: Prisma.PaymentTransactionWhereInput | undefined;
+
+    if (filters.cursor) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(filters.cursor, 'base64url').toString('utf8'),
+        ) as { createdAt?: unknown; id?: unknown };
+        if (
+          typeof decoded.createdAt !== 'string' ||
+          !Number.isFinite(Date.parse(decoded.createdAt)) ||
+          typeof decoded.id !== 'string'
+        ) {
+          throw new Error('invalid cursor');
+        }
+        const cursorDate = new Date(decoded.createdAt);
+        cursorFilter = {
+          OR: [
+            { createdAt: { lt: cursorDate } },
+            {
+              AND: [
+                { createdAt: { equals: cursorDate } },
+                { id: { lt: decoded.id } },
+              ],
+            },
+          ],
+        };
+      } catch {
+        throw new BadRequestException('Invalid pagination cursor.');
+      }
+    }
+
+    const to = filters.to;
+    const from = filters.from;
+    const reference = filters.reference?.trim();
+
+    const transactions = await this.databaseService.paymentTransaction.findMany({
+      where: {
+        merchantId,
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.paymentMethod
+          ? { paymentType: filters.paymentMethod }
+          : {}),
+        ...(from || to
+          ? {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lte: to } : {}),
+              },
+            }
+          : {}),
+        ...(reference
+          ? {
+              OR: [
+                { publicReference: { contains: reference, mode: 'insensitive' } },
+                {
+                  merchantReference: {
+                    contains: reference,
+                    mode: 'insensitive',
+                  },
+                },
+              ],
+            }
+          : {}),
+        ...cursorFilter,
+      },
+      include: { mwkDetail: true, cryptoDetail: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: filters.limit + 1,
+    });
+
+    const hasMore = transactions.length > filters.limit;
+    const page = hasMore ? transactions.slice(0, filters.limit) : transactions;
+    const next =
+      hasMore && page.length > 0
+        ? (() => {
+            const last = page[page.length - 1]!;
+            return Buffer.from(
+              JSON.stringify({
+                createdAt: last.createdAt.toISOString(),
+                id: last.id,
+              }),
+              'utf8',
+            ).toString('base64url');
+          })()
+        : null;
+
+    return {
+      data: page.map((transaction) => ({
+        ...this.paymentAmountResponse(transaction),
+        createdAt: transaction.createdAt.toISOString(),
+        description: transaction.description,
+        merchantReference: transaction.merchantReference,
+      })),
+      nextCursor: next,
+    };
+  }
 
   /**
    * Creates a merchant payment and its hosted checkout session.
@@ -451,44 +659,45 @@ export class TransactionsService {
   /**
    * Builds the public checkout URL for the hosted payment flow.
    *
-   * The base URL is validated to ensure that checkout links are only generated for
-   * a trusted HTTPS origin, which helps avoid open redirects or unsafe payment
-   * flows.
+   * FRONTEND_URL is the frontend origin (also used for CORS), not the versioned
+   * API origin. Local development may use HTTP on localhost; deployed origins
+   * must use HTTPS.
    */
   private buildCheckoutUrl(token: string): string {
-    const baseUrl = this.configService
-      .get<string>('CHECKOUT_BASE_URL')
-      ?.trim()
-      .replace(/\/+$/, '');
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL')
+      ?.trim();
 
-    if (!baseUrl) {
+    if (!frontendUrl) {
       throw new InternalServerErrorException(
-        'CHECKOUT_BASE_URL is not configured.',
+        'FRONTEND_URL is not configured.',
       );
     }
 
     try {
-      const parsedUrl = new URL(baseUrl);
+      const parsedUrl = new URL(frontendUrl);
+      const isLocalDevelopmentUrl =
+        parsedUrl.protocol === 'http:' &&
+        parsedUrl.hostname === 'localhost' &&
+        this.configService.get<string>('NODE_ENV') !== 'production';
 
       if (
-        parsedUrl.protocol !== 'https:' &&
-        parsedUrl.hostname !== 'localhost'
+        (parsedUrl.protocol !== 'https:' && !isLocalDevelopmentUrl) ||
+        parsedUrl.pathname !== '/' ||
+        parsedUrl.username ||
+        parsedUrl.password ||
+        parsedUrl.search ||
+        parsedUrl.hash
       ) {
-        throw new Error('HTTPS is required.');
-      }
-
-      if (parsedUrl.search || parsedUrl.hash) {
-        throw new Error(
-          'The checkout base URL must not contain a query string or hash.',
-        );
+        throw new Error('A valid frontend origin is required.');
       }
     } catch {
       throw new InternalServerErrorException(
-        'CHECKOUT_BASE_URL must be a valid HTTPS base URL.',
+        'FRONTEND_URL must be a valid HTTPS origin (HTTP localhost is allowed in development).',
       );
     }
 
-    return `${baseUrl}/checkout/${token}`;
+    return `${frontendUrl.replace(/\/+$/, '')}/checkout/${encodeURIComponent(token)}`;
   }
 
   /**
@@ -696,6 +905,7 @@ export class TransactionsService {
 
     // Resolve the adapter before claiming the session.
     const adapter = this.paymentProviderRegistry.get(provider);
+    const providerRequestReference = randomBytes(12).toString('hex');
 
     const attempt = await this.databaseService.$transaction(async (tx) => {
       // Claim the session first. Concurrent requests can claim it only once.
@@ -743,6 +953,7 @@ export class TransactionsService {
           attemptNumber: 1,
           provider,
           status: PaymentAttemptStatus.STARTED,
+          providerRequestReference,
         },
       });
     });
@@ -784,6 +995,8 @@ export class TransactionsService {
           amountTambala: mwkDetail!.amountTambala,
           currency: 'MWK',
           phoneNumber: phoneNumber!,
+          providerRequestReference,
+          description: transaction.description,
         });
 
     const status = await this.applyInitiationResult(
@@ -795,11 +1008,13 @@ export class TransactionsService {
     const message =
       status === PaymentStatus.SUCCEEDED
         ? 'Payment completed successfully.'
-        : status === PaymentStatus.FAILED
-          ? 'Payment failed or the provider rejected the request.'
-          : status === PaymentStatus.PENDING_RECONCILIATION
-            ? 'Payment outcome is uncertain and requires reconciliation.'
-            : 'Payment request accepted. Awaiting customer completion.';
+        : status === PaymentStatus.REVERSED
+          ? 'The provider reversed this payment.'
+          : status === PaymentStatus.FAILED
+            ? 'Payment failed or the provider rejected the request.'
+            : status === PaymentStatus.PENDING_RECONCILIATION
+              ? 'Payment outcome is uncertain and requires reconciliation.'
+              : 'Payment request accepted. Awaiting customer completion.';
 
     const response: {
       reference: string;

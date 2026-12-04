@@ -39,6 +39,13 @@ describe('TransactionsService', () => {
     paymentTransaction: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      groupBy: vi.fn(),
+    },
+    ledgerAccountBalance: {
+      findMany: vi.fn(),
+    },
+    cryptoLedgerAccountBalance: {
+      findMany: vi.fn(),
     },
     checkoutSession: {
       findUnique: vi.fn(),
@@ -51,15 +58,25 @@ describe('TransactionsService', () => {
     feePolicy: {
       findFirst: vi.fn(),
     },
-    paymentTransaction: {
-      create: vi.fn(),
-    },
     checkoutSession: {
       create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    paymentAttempt: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    paymentTransaction: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 
   const configService = {
+    get: vi.fn(),
+  };
+
+  const paymentProviderRegistry = {
     get: vi.fn(),
   };
 
@@ -82,8 +99,8 @@ describe('TransactionsService', () => {
     );
 
     configService.get.mockImplementation((key: string) => {
-      if (key === 'CHECKOUT_BASE_URL') {
-        return 'https://checkout.example.com';
+      if (key === 'FRONTEND_URL') {
+        return 'http://localhost:5173';
       }
       if (key === 'NODE_ENV') {
         return 'test';
@@ -115,7 +132,7 @@ describe('TransactionsService', () => {
         },
         {
           provide: PaymentProviderRegistry,
-          useValue: { get: vi.fn() },
+          useValue: paymentProviderRegistry,
         },
       ],
     }).compile();
@@ -131,6 +148,78 @@ describe('TransactionsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(databaseService.merchantProfile.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns merchant-scoped payment counts and ledger balances', async () => {
+    databaseService.paymentTransaction.groupBy.mockResolvedValue([
+      { status: PaymentStatus.SUCCEEDED, _count: { _all: 49 } },
+      { status: PaymentStatus.FAILED, _count: { _all: 1 } },
+      { status: PaymentStatus.CREATED, _count: { _all: 20 } },
+      { status: PaymentStatus.PROCESSING, _count: { _all: 20 } },
+      { status: PaymentStatus.PENDING_RECONCILIATION, _count: { _all: 10 } },
+    ]);
+    databaseService.ledgerAccountBalance.findMany.mockResolvedValue([
+      {
+        creditTotal: 150_000n,
+        debitTotal: 30_000n,
+        account: { currency: 'MWK' },
+      },
+    ]);
+    databaseService.cryptoLedgerAccountBalance.findMany.mockResolvedValue([
+      {
+        creditTotal: new Prisma.Decimal('1.25'),
+        debitTotal: new Prisma.Decimal('0.25'),
+        account: { asset: 'USDT', network: 'TRC20' },
+      },
+    ]);
+
+    await expect(service.getOverviewForMerchant('merchant-123')).resolves.toEqual({
+      totalPayments: 100,
+      pendingPayments: 50,
+      fiatBalances: [{ currency: 'MWK', amountMinorUnits: '120000' }],
+      cryptoBalances: [
+        { asset: 'USDT', network: 'TRC20', amount: '1' },
+      ],
+    });
+    expect(databaseService.paymentTransaction.groupBy).toHaveBeenCalledWith({
+      by: ['status'],
+      where: { merchantId: 'merchant-123' },
+      _count: { _all: true },
+    });
+    expect(databaseService.ledgerAccountBalance.findMany).toHaveBeenCalledWith({
+      where: { account: { merchantId: 'merchant-123', code: 'MERCHANT_PENDING' } },
+      select: {
+        creditTotal: true,
+        debitTotal: true,
+        account: { select: { currency: true } },
+      },
+    });
+    expect(databaseService.cryptoLedgerAccountBalance.findMany).toHaveBeenCalledWith({
+      where: {
+        account: {
+          merchantId: 'merchant-123',
+          code: 'MERCHANT_CRYPTO_BALANCE',
+        },
+      },
+      select: {
+        creditTotal: true,
+        debitTotal: true,
+        account: { select: { asset: true, network: true } },
+      },
+    });
+  });
+
+  it('returns empty balances and zero payment counts when there is no data', async () => {
+    databaseService.paymentTransaction.groupBy.mockResolvedValue([]);
+    databaseService.ledgerAccountBalance.findMany.mockResolvedValue([]);
+    databaseService.cryptoLedgerAccountBalance.findMany.mockResolvedValue([]);
+
+    await expect(service.getOverviewForMerchant('merchant-123')).resolves.toEqual({
+      totalPayments: 0,
+      pendingPayments: 0,
+      fiatBalances: [],
+      cryptoBalances: [],
+    });
   });
 
   it('rejects payment creation for merchants whose profile is not approved', async () => {
@@ -213,7 +302,7 @@ describe('TransactionsService', () => {
       status: PaymentStatus.CREATED,
       amountTambala: 2500,
       currency: 'MWK',
-      checkout_url: 'https://checkout.example.com/checkout/checkout-token',
+      checkout_url: 'http://localhost:5173/checkout/checkout-token',
     });
     expect(result.expires_at).toBeInstanceOf(Date);
   });
@@ -254,7 +343,7 @@ describe('TransactionsService', () => {
       status: PaymentStatus.CREATED,
       amountTambala: 2500,
       currency: 'MWK',
-      checkout_url: 'https://checkout.example.com/checkout/checkout-token',
+      checkout_url: 'http://localhost:5173/checkout/checkout-token',
     });
 
     expect(transactionClient.paymentTransaction.create).not.toHaveBeenCalled();
@@ -338,6 +427,72 @@ describe('TransactionsService', () => {
           status: CheckoutSessionStatus.ACTIVE,
         },
         data: { status: CheckoutSessionStatus.EXPIRED },
+      }),
+    );
+  });
+
+  it('keeps an accepted OneKhusa push processing until a callback confirms payment', async () => {
+    const adapter = {
+      initiatePayment: vi.fn().mockResolvedValue({
+        outcome: 'ACCEPTED',
+        providerReference: 'provider-request-123',
+      }),
+    };
+    paymentProviderRegistry.get.mockReturnValue(adapter);
+    checkoutTokenService.hashToken.mockReturnValue('token-hash');
+    databaseService.checkoutSession.findUnique.mockResolvedValue({
+      id: 'session-1',
+      status: CheckoutSessionStatus.ACTIVE,
+      expiresAt: new Date(Date.now() + 60_000),
+      transaction: {
+        id: 'txn-1',
+        publicReference: 'sp_payment_123',
+        paymentType: PaymentType.MWK,
+        status: PaymentStatus.CREATED,
+        customerPhone: null,
+        description: 'Invoice 42',
+        mwkDetail: { amountTambala: 12345, currency: 'MWK' },
+        cryptoDetail: null,
+      },
+    });
+    transactionClient.checkoutSession.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentTransaction.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentAttempt.create.mockImplementation(
+      ({ data }) => ({ id: 'attempt-1', ...data }),
+    );
+    transactionClient.paymentAttempt.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.initiateCheckoutPayment('checkout-token', {
+        provider: PaymentProvider.AIRTEL_MONEY,
+        phoneNumber: '+265991234567',
+      }),
+    ).resolves.toEqual({
+      reference: 'sp_payment_123',
+      status: PaymentStatus.PROCESSING,
+      provider: PaymentProvider.AIRTEL_MONEY,
+      message: 'Payment request accepted. Awaiting customer completion.',
+    });
+
+    expect(transactionClient.paymentAttempt.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        providerRequestReference: expect.stringMatching(/^[a-f0-9]{24}$/),
+      }),
+    });
+    expect(adapter.initiatePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: PaymentProvider.AIRTEL_MONEY,
+        amountTambala: 12345,
+        currency: 'MWK',
+        phoneNumber: '+265991234567',
+        description: 'Invoice 42',
+        providerRequestReference: expect.stringMatching(/^[a-f0-9]{24}$/),
+      }),
+    );
+    expect(transactionClient.paymentTransaction.updateMany).toHaveBeenCalledTimes(2);
+    expect(transactionClient.paymentAttempt.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'PROCESSING' }),
       }),
     );
   });

@@ -1,6 +1,13 @@
-import { HeadContent, Link, Outlet, createRootRoute } from "@tanstack/react-router";
+import {
+  HeadContent,
+  Outlet,
+  createRootRoute,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { FullScreenMessage } from "@/components/FullScreenMessage";
+import { NotFoundPage } from "@/components/ui/error-4";
 
 export const Route = createRootRoute({
   component: Root,
@@ -16,14 +23,18 @@ function Root() {
   );
 }
 
-// Nothing renders until GET /auth/me has answered, so there is no flash of the wrong screen.
+// Authenticated routes wait for GET /auth/me; the public landing and checkout do not.
 function SessionGate() {
   const { status, retry } = useAuth();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isPublicPage = pathname === "/" || pathname.startsWith("/checkout/");
 
-  if (status === "loading") return <FullScreenMessage title="Loading…" />;
+  if (status === "loading" && !isPublicPage) {
+    return <FullScreenMessage title="Loading…" loading />;
+  }
 
   // A network/server failure is not proof the session expired, so don't show the login form as if it were.
-  if (status === "error") {
+  if (status === "error" && !isPublicPage) {
     return (
       <FullScreenMessage title="Can't reach SmartPay">
         <p>Check your connection and that the server is running, then try again.</p>
@@ -38,11 +49,18 @@ function SessionGate() {
 }
 
 function NotFound() {
+  const navigate = useNavigate();
+
   return (
-    <FullScreenMessage title="Page not found">
-      <Link to="/" className="font-semibold text-foreground underline underline-offset-4">
-        Go home
-      </Link>
-    </FullScreenMessage>
+    <NotFoundPage
+      heading="Page not found"
+      description="We couldn't find the page you're looking for. Head back to Solaris and continue from there."
+      primaryActionLabel="Go to Solaris home"
+      secondaryActionLabel="Go back"
+      onPrimaryAction={() => {
+        void navigate({ to: "/" });
+      }}
+      onSecondaryAction={() => window.history.back()}
+    />
   );
 }

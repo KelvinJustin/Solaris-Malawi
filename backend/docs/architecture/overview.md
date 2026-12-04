@@ -2,11 +2,11 @@
 
 This document reflects the architecture currently implemented in the repository rather than a long-term idealized roadmap.
 
-The implementation also contains granular API and module documentation under [docs/architecture](./). For endpoint-level contract details, see [apiReference.md](./apiReference.md) and the module guides for [authContract.md](./authContract.md), [adminModule.md](./adminModule.md), [merchantModule.md](./merchantModule.md), [transactionsModule.md](./transactionsModule.md), and [ledgerModule.md](./ledgerModule.md). Logging operations are documented in [development/logging.md](../development/logging.md).
+The implementation also contains granular API and module documentation under [docs/architecture](./). For endpoint-level contract details, see [apiReference.md](./apiReference.md), the [merchant server integration guide](./merchantApiIntegration.md), and the module guides for [authContract.md](./authContract.md), [adminModule.md](./adminModule.md), [merchantModule.md](./merchantModule.md), [transactionsModule.md](./transactionsModule.md), and [ledgerModule.md](./ledgerModule.md). Logging operations are documented in [development/logging.md](../development/logging.md).
 
 ## 1. Current system shape
 
-Solaris is a modular monolith built with NestJS, TypeScript, PostgreSQL, and Prisma. Docker Compose also provisions Redis, but the current backend source does not use it.
+Solaris is a modular monolith built with NestJS, TypeScript, PostgreSQL, and Prisma. Docker Compose provisions Redis, which supports nonce replay protection for legacy HMAC merchant API requests.
 
 ```text
 Merchant or admin client
@@ -17,11 +17,13 @@ Solaris API (/v1)
         ├── auth
         │   ├── merchant-auth
         │   └── admin-auth
+        ├── merchant-api
         ├── merchants
         ├── admin
         ├── transactions
         ├── payment-providers
-        │   └── adapters/nowpayments
+        │   ├── adapters/nowpayments
+        │   └── adapters/onekhusa (shared API client + Airtel/TNM adapters)
         ├── config
         ├── provider-callbacks
         ├── settlements
@@ -36,7 +38,7 @@ PostgreSQL + Prisma
         └── Merchant, profile, document, review, payment, ledger, settlement, and callback data
 
 Local development infrastructure:
-- Redis via Docker Compose (currently not connected to application code)
+- Redis via Docker Compose (used for replay protection on legacy HMAC merchant API requests)
 - MinIO for uploaded KYC documents (Cloudflare R2 in production)
 - SMTP server for email delivery
 ```
@@ -44,6 +46,8 @@ Local development infrastructure:
 This architecture reflects the actual code in `src/app.module.ts` and the feature modules under `src/`.
 
 Authentication code is grouped by principal: `src/auth/merchant-auth/` contains merchant authentication and its `jwt/` implementation, while `src/auth/admin-auth/` contains admin authentication, role authorization, and its own `jwt/` implementation. Both feature modules are registered independently. The physical folder layout does not change the `/v1/auth` and `/v1/admin-auth` route prefixes.
+
+The merchant server API is a separate authentication principal. It accepts a Bearer API key (recommended for new server integrations) or the legacy signed `X-Solaris-*` format. API-key creation and revocation remain behind the merchant JWT session; see the [merchant integration guide](./merchantApiIntegration.md).
 
 ## 2. Implemented responsibilities
 
@@ -71,9 +75,10 @@ The `transactions`, `checkout`, `payment-providers`, `provider-callbacks`, `ledg
 
 - payment transaction creation and lookup
 - hosted checkout sessions
+- server-side merchant payment creation and status retrieval
 - idempotent transaction creation boundaries
-- provider adapter registration with a test adapter and NOWPayments adapter
-- signed provider callbacks and NOWPayments IPNs with guarded payment-state transitions
+- provider adapter registration for TEST, NOWPayments, Airtel Money, and TNM Mpamba via OneKhusa
+- signed generic provider callbacks, NOWPayments IPNs, and event-specific OneKhusa webhooks with guarded lifecycle transitions
 - crypto-native payment amounts and ledger postings, with a provider-only USD reference estimate for NOWPayments invoice creation
 - immutable double-entry payment postings and fee snapshots in `ledger`
 - provider-neutral statement import, matching, allocation, approval, and posting in `settlements`
@@ -88,7 +93,7 @@ The provider layer is implemented through a registry and adapter contract:
 - `src/payment-providers/registry/payment-provider.registry.ts`
 - `src/payment-providers/adapters/test-provider.adapter.ts`
 
-The registry currently exposes `TEST` and `NOWPAYMENTS` adapters. The common adapter contract allows other providers to be added without changing the transaction service contract. Airtel Money and TNM Mpamba adapters are not implemented.
+The registry exposes `TEST`, `NOWPAYMENTS`, `AIRTEL_MONEY`, and `TN_MPAMBA` adapters. The Airtel and TNM adapters share the OneKhusa client and use separate connector configuration. A Direct Push `I100` response means only that the prompt was dispatched; the transaction remains in `PROCESSING` until an authenticated OneKhusa event is processed. The public route `/v1/provider-callbacks/onekhusa` verifies event-specific HMAC-SHA512 signatures over raw bytes and checks the configured merchant account. Success/failure transitions are correlated by the stored source reference, rail connector, amount and MWK currency. Reversal callbacks update both status records and post an idempotent compensating MWK ledger journal. Failure events without a source reference are retained for manual reconciliation and never correlated by phone number or amount alone. See [onekhusaIntegration.md](./onekhusaIntegration.md) for the complete callback contract.
 
 The NOWPayments adapter sends the merchant's exact crypto amount as `pay_amount`. Because NOWPayments requires a fiat `price_amount` even when `pay_amount` is set, the adapter obtains a USD reference estimate; that reference does not change the transaction denomination or ledger credit. The adapter persists crypto payment details and returns address/amount instructions to checkout. Its IPN endpoint is `/v1/provider-callbacks/nowpayments`; the `x-nowpayments-sig` signature is verified before processing. A `finished` status transitions the attempt/transaction and posts the crypto ledger capture in the same Prisma transaction. Partial payments enter pending reconciliation. Refund IPNs received after success are retained for manual handling and do not automatically change the successful state or reverse the ledger. See [nowpaymentsIntegration.md](./nowpaymentsIntegration.md) for API usage and configuration.
 
@@ -104,6 +109,7 @@ Callback handling is implemented in `src/provider-callbacks/provider-callbacks.s
 - reject expired or invalid timestamps
 - ignore duplicates when the final outcome is unchanged
 - guard against stale or contradictory state changes with transactional updates
+- persist sanitized OneKhusa event audit fields and idempotently process success, failure, and reversal notifications
 
 This protects the payment state from race conditions and duplicate callback payloads.
 
@@ -131,14 +137,15 @@ The actual document upload flow is implemented, but it remains a backend-only st
 
 The current repository does not yet implement:
 
-- Airtel Money or TNM Mpamba adapters and bank/provider-specific statement parsers
 - merchant fund release, withdrawals, refunds, and available-balance APIs
-- automatic ledger reversal handling for external refunds or disputes
+- automatic ledger reversal handling for non-OneKhusa refunds or disputes
 - live NOWPayments sandbox/production verification and public IPN reachability checks
 - durable asynchronous worker infrastructure for unrelated retries and webhook delivery
+- merchant-configured outbound payment webhooks or separate TEST/LIVE payment environments
 - production deployment hardening or multi-service operations
 
 NOWPayments requires a fiat `price_amount`; the adapter obtains a USD reference estimate from the provider and supplies the exact crypto input separately as `pay_amount`. This reference is not an MWK conversion and does not determine the crypto ledger credit. Live provider sandbox/production behavior and public IPN delivery still need operational validation.
+OneKhusa callback handling is implemented, but sandbox event delivery and production reachability still require operational validation. Callback events without reliable correlation remain pending for manual reconciliation.
 
 The architecture is therefore current and valid for the implemented code, but it is not a complete production payment platform design document.
 

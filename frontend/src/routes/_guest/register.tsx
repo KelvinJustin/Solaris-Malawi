@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
 
 export const Route = createFileRoute("/_guest/register")({
-  head: () => ({ meta: [{ title: "Register — SmartPay Malawi" }] }),
+  head: () => ({ meta: [{ title: "Create account | Solaris" }] }),
   component: Register,
 });
 
@@ -52,17 +52,17 @@ function Register() {
     <AuthLayout title="Create account" subtitle="Enter your details to register.">
       <form className="space-y-4" onSubmit={onSubmit}>
         {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-        <Field label="Business name" name="name" autoComplete="organization" placeholder="Chikondi Traders" minLength={2} maxLength={100} required />
-        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-        <Field label="Phone number" name="phone" type="tel" autoComplete="tel" placeholder="+265 99 123 4567" required />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" placeholder="At least 6 characters" minLength={6} maxLength={100} required />
+        <Field label="Business name" icon="business" name="name" autoComplete="organization" placeholder="Chikondi Traders" minLength={2} maxLength={100} required />
+        <Field label="Email" icon="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
+        <Field label="Phone number" icon="phone" name="phone" type="tel" autoComplete="tel" placeholder="+265 99 123 4567" required />
+        <Field label="Password" icon="password" name="password" type="password" autoComplete="new-password" placeholder="At least 6 characters" minLength={6} maxLength={100} required />
         <button type="submit" className="btn-primary mt-2 disabled:opacity-60" disabled={submitting}>
           {submitting ? "Creating account…" : "Sign up"}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Have an account?{" "}
-        <Link to="/" className="font-semibold text-foreground underline underline-offset-4">
+        <Link to="/login" className="auth-layout__link">
           Log in
         </Link>
       </p>

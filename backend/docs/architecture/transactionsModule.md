@@ -21,6 +21,25 @@ All routes are under the backend URI version prefix `/v1`.
 
 Routes in `src/transactions/transactions.controller.ts` are protected by `JwtAuthGuard` and therefore require a valid merchant JWT cookie.
 
+Server-to-server merchant routes are separate from these dashboard routes.
+`POST /v1/payment-intents` and
+`POST /v1/merchant-api/checkout/sessions` create transactions through the same
+transaction service and require an `Idempotency-Key`. Their GET counterparts
+and the `/v1/merchant-api/transactions` routes scope reads to the authenticated
+merchant.
+New integrations should send `Authorization: Bearer <full-api-key>`; legacy
+`X-Solaris-*` HMAC authentication remains supported. The API key is created and
+revoked through merchant-JWT-protected `/v1/merchants/api-keys` routes.
+
+These endpoints use the existing transaction DTO: MWK amounts are integer
+tambala, while crypto payments use a supported asset/network and decimal-string
+amount. Both TEST and LIVE credential modes still require an approved merchant
+profile. The modes do not isolate payment data or downstream provider
+credentials. Merchant-configured outgoing webhooks are not implemented, so
+merchants retrieve payment status through the authenticated GET routes. See
+[Merchant Server Integration](./merchantApiIntegration.md) for request and
+response examples and the complete route list.
+
 ### Public checkout endpoints
 
 The checkout routes in `src/transactions/checkout.controller.ts` are intentionally public. They validate the checkout token, not the caller's identity.
@@ -109,7 +128,7 @@ The merchant's profile must be `APPROVED` before a transaction can be created. I
 **Notes**
 
 - `publicReference` is a public, merchant-facing reference and is not the database UUID.
-- `checkout_url` is generated from `CHECKOUT_BASE_URL` and points to the hosted checkout page.
+- `checkout_url` is generated from the `FRONTEND_URL` origin and points to the hosted checkout page; the API's `/v1` prefix is not part of this browser URL.
 - Crypto creation returns `paymentType`, `provider`, `asset`, `network`, and normalized decimal-string `amount` instead of `amountTambala`/`currency`.
 - Reusing the same `Idempotency-Key` with identical payload data returns the same checkout result instead of creating a new transaction.
 - Reusing the same `Idempotency-Key` with different payment data results in `409 Conflict`.
@@ -393,6 +412,17 @@ The posting uses the immutable fee snapshot stored when the payment was created.
 
 NOWPayments IPNs use `POST /v1/provider-callbacks/nowpayments` and a separate `CryptoLedgerPostingService`. A `finished` IPN posts the provider-reported `actually_paid` amount in the original crypto asset/network, applying `NOWPAYMENTS_FEE_BPS`; it is not converted into MWK or posted through the MWK fee snapshot. Payment, crypto detail, and crypto ledger entries are committed atomically. See [NOWPayments Crypto Integration](./nowpaymentsIntegration.md) for the IPN and lifecycle contract.
 
+OneKhusa sends `pushpayment.success`, `pushpayment.failed`, and
+`pushpayment.reversed` to `POST /v1/provider-callbacks/onekhusa`. The receiver
+uses the event-specific HMAC-SHA512 secret against the raw request bytes,
+validates `X-OneKhusa-Merchant-Account-Number`, and correlates by the stored
+source reference, provider connector, amount, and MWK currency. A failure event
+without a source reference is persisted for reconciliation; it is never
+correlated by amount or phone number alone. A reversal requires a previously
+successful payment and posts a compensating ledger journal in the same
+transaction as the status changes. See [OneKhusa integration](./onekhusaIntegration.md)
+for registration and payload details.
+
 For the accounts, entry directions, fee configuration, and historical backfill/cutover instructions, see the [ledger module guide](./ledgerModule.md). No ledger posting endpoint is exposed.
 
 ## 7. Payment state model
@@ -405,7 +435,8 @@ The implemented status flow is intentionally conservative.
 | `PROCESSING` | Provider request has been accepted and the customer is completing a payment flow. |
 | `SUCCEEDED` | Provider callback marks the payment as successful. |
 | `FAILED` | Provider callback or rejection result marks the payment as failed. |
-| `PENDING_RECONCILIATION` | For NOWPayments, initiation had an ambiguous result, the customer partially paid, or a pre-success refund was reported. It requires reconciliation; a refund IPN after an already-recorded success does not reverse that success automatically. |
+| `PENDING_RECONCILIATION` | Provider result is ambiguous, NOWPayments reports a partial payment, or a OneKhusa event cannot be safely correlated. It requires reconciliation. A NOWPayments refund after an already-recorded success does not reverse that success automatically. |
+| `REVERSED` | OneKhusa confirmed a reversal after success; a compensating MWK ledger journal was posted. |
 
 Provider attempts also track their own granular state. For NOWPayments, `UNKNOWN` covers ambiguous initiation and unresolved partial-payment/refund outcomes:
 
@@ -414,16 +445,17 @@ Provider attempts also track their own granular state. For NOWPayments, `UNKNOWN
 - `SUCCEEDED`
 - `FAILED`
 - `UNKNOWN`
+- `REVERSED`
 
 ## 8. Production caveats
 
 This implementation is a backend payment workflow, not a complete production payment and settlement stack. `TEST` is the test adapter; `NOWPAYMENTS` is an implemented crypto adapter, but has not been validated against a live sandbox or production endpoint. Production deployments should:
 
-- configure `CHECKOUT_BASE_URL` as a valid HTTPS base URL
+- configure `FRONTEND_URL` as the frontend origin, using HTTPS in production
 - set a strong `SIGNING_SECRET` for provider callbacks
 - disable the `TEST` provider in production
 - validate NOWPayments against a live sandbox and confirm public IPN reachability
-- add provider-specific Airtel Money and TNM Mpamba adapters and documented bank/provider parsers as requirements and sanitized specifications become available
+- register all three OneKhusa callbacks, configure the separate event secrets, and validate sandbox delivery before treating the mobile-money integration as production-ready
 - do not treat provider-clearing balances as settled cash or withdrawable merchant funds; settlement posting does not implement merchant fund release
 
-See [nowpaymentsIntegration.md](./nowpaymentsIntegration.md) for the NOWPayments request/response contract and configuration. See the [ledger guide](./ledgerModule.md) for the implemented normalized settlement workflow.
+See [nowpaymentsIntegration.md](./nowpaymentsIntegration.md) for the NOWPayments request/response contract and configuration, [onekhusaIntegration.md](./onekhusaIntegration.md) for callback registration, and the [ledger guide](./ledgerModule.md) for posting and settlement behavior.

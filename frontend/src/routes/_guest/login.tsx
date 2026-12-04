@@ -5,11 +5,10 @@ import { ApiError } from "@/lib/api";
 import { isEmailNotVerified, useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
 
-// The login page is the main page of the app.
-export const Route = createFileRoute("/_guest/")({
+export const Route = createFileRoute("/_guest/login")({
   validateSearch: (search: Record<string, unknown>): { verified?: true } =>
     search.verified === true || search.verified === "true" ? { verified: true } : {},
-  head: () => ({ meta: [{ title: "Log in — SmartPay Malawi" }] }),
+  head: () => ({ meta: [{ title: "Log in | Solaris" }] }),
   component: Login,
 });
 
@@ -81,7 +80,7 @@ function Login() {
     try {
       await verifyLogin(step.email, code);
       passwordRef.current = "";
-      await navigate({ to: "/home", replace: true });
+      await navigate({ to: "/dashboard", replace: true });
     } catch (err) {
       setError(codeStepError(err));
       setSubmitting(false);
@@ -120,6 +119,7 @@ function Login() {
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
           <Field
             label="Login code"
+            mode="otp"
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -129,9 +129,11 @@ function Login() {
             required
             autoFocus
           />
-          <button type="submit" className="btn-primary mt-2 disabled:opacity-60" disabled={submitting}>
-            {submitting ? "Checking…" : "Verify and log in"}
-          </button>
+          <div className="flex justify-center">
+            <button type="submit" className="btn-solid disabled:opacity-60" disabled={submitting}>
+              {submitting ? "Checking…" : "Verify and log in"}
+            </button>
+          </div>
         </form>
         <div className="mt-6 flex flex-col items-center gap-2 text-sm text-muted-foreground">
           <button
@@ -155,15 +157,15 @@ function Login() {
       <form key="credentials-step" className="space-y-4" onSubmit={onSubmitCredentials}>
         {verified && !error ? <FormMessage kind="success">Email verified. Log in to continue.</FormMessage> : null}
         {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="••••••••" required />
+        <Field label="Email" icon="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
+        <Field label="Password" icon="password" name="password" type="password" autoComplete="current-password" placeholder="••••••••" required />
         <button type="submit" className="btn-primary mt-2 disabled:opacity-60" disabled={submitting}>
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link to="/register" className="font-semibold text-foreground underline underline-offset-4">
+        <Link to="/register" className="auth-layout__link">
           Create account
         </Link>
       </p>

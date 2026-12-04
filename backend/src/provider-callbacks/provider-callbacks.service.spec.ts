@@ -21,6 +21,10 @@ describe('ProviderCallbacksService', () => {
 
   const databaseService = {
     $transaction: vi.fn(),
+    oneKhusaWebhookEvent: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+    },
     cryptoPaymentDetail: {
       findUnique: vi.fn(),
     },
@@ -31,6 +35,7 @@ describe('ProviderCallbacksService', () => {
 
   const ledgerPostingService = {
     postSuccessfulPayment: vi.fn(),
+    reverseSuccessfulPayment: vi.fn(),
   };
 
   const cryptoLedgerPostingService = {
@@ -38,6 +43,17 @@ describe('ProviderCallbacksService', () => {
   };
 
   const configService = {
+    get: vi.fn((key: string) => {
+      const values: Record<string, unknown> = {
+        'onekhusa.webhookSuccessSecret': 'success-secret',
+        'onekhusa.webhookFailedSecret': 'failed-secret',
+        'onekhusa.webhookReversedSecret': 'reversed-secret',
+        'onekhusa.merchantAccountNumber': 54625678,
+        'onekhusa.airtelConnectorId': 550044,
+        'onekhusa.tnmConnectorId': 550045,
+      };
+      return values[key];
+    }),
     getOrThrow: vi.fn((key: string) =>
       key === 'nowpayments.cryptoFeeBps' ? 250 : undefined,
     ),
@@ -49,11 +65,17 @@ describe('ProviderCallbacksService', () => {
       update: vi.fn(),
     },
     paymentAttempt: {
+      findMany: vi.fn(),
       findUnique: vi.fn(),
       updateMany: vi.fn(),
     },
     paymentTransaction: {
       updateMany: vi.fn(),
+    },
+    oneKhusaWebhookEvent: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
     },
   };
 
@@ -66,13 +88,45 @@ describe('ProviderCallbacksService', () => {
     return { rawBody, timestamp, signature };
   };
 
+  const makeSignedOneKhusaCallback = (
+    event:
+      | 'pushpayment.success'
+      | 'pushpayment.failed'
+      | 'pushpayment.reversed',
+    payload: Record<string, unknown>,
+  ) => {
+    const rawBody = Buffer.from(JSON.stringify(payload));
+    const secret =
+      event === 'pushpayment.success'
+        ? 'success-secret'
+        : event === 'pushpayment.failed'
+          ? 'failed-secret'
+          : 'reversed-secret';
+    const signature = createHmac('sha512', secret)
+      .update(rawBody)
+      .digest('hex');
+    return {
+      event,
+      signature,
+      merchantAccountNumber: '54625678',
+      rawBody,
+      payload,
+    };
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
     ledgerPostingService.postSuccessfulPayment.mockResolvedValue({});
+    ledgerPostingService.reverseSuccessfulPayment.mockResolvedValue({});
     process.env.SIGNING_SECRET = 'local-development-secret';
     process.env.NODE_ENV = 'test';
 
     databaseService.$transaction.mockImplementation(async (callback) => callback(transactionClient));
+    transactionClient.oneKhusaWebhookEvent.findUnique.mockResolvedValue(null);
+    transactionClient.oneKhusaWebhookEvent.create.mockResolvedValue({
+      id: 'onekhusa-event-1',
+    });
+    transactionClient.oneKhusaWebhookEvent.update.mockResolvedValue({});
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -531,6 +585,188 @@ describe('ProviderCallbacksService', () => {
         signature,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('finalizes a correlated OneKhusa success and posts the MWK ledger capture', async () => {
+    const sourceReferenceNumber = 'd90c2a15e6324022a1807db7';
+    const providerReference = '260921VK4NEG9V';
+    const payload = {
+      connectorId: 550044,
+      sourceReferenceNumber,
+      transactionReferenceNumber: providerReference,
+      transactionAmount: 25,
+      transactionStatusCode: 'S',
+      responseCode: 'S100',
+    };
+    transactionClient.paymentAttempt.findMany.mockResolvedValue([
+      {
+        id: 'attempt-123',
+        status: PaymentAttemptStatus.PROCESSING,
+        provider: PaymentProvider.AIRTEL_MONEY,
+        providerRequestReference: sourceReferenceNumber,
+        providerReference: sourceReferenceNumber,
+        transaction: {
+          id: 'txn-123',
+          publicReference: 'sp_payment-123',
+          merchantId: 'merchant-123',
+          provider: PaymentProvider.AIRTEL_MONEY,
+          providerReference: sourceReferenceNumber,
+          paymentType: PaymentType.MWK,
+          status: PaymentStatus.PROCESSING,
+          mwkDetail: {
+            amountTambala: 2500,
+            feeTambala: 0n,
+            merchantNetTambala: 2500n,
+            currency: 'MWK',
+          },
+        },
+      },
+    ]);
+    transactionClient.paymentAttempt.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentTransaction.updateMany.mockResolvedValue({
+      count: 1,
+    });
+
+    await expect(
+      service.handleOneKhusaCallback(
+        makeSignedOneKhusaCallback('pushpayment.success', payload),
+      ),
+    ).resolves.toEqual({
+      received: true,
+      duplicate: false,
+      pendingReconciliation: false,
+    });
+
+    expect(ledgerPostingService.postSuccessfulPayment).toHaveBeenCalledWith(
+      transactionClient,
+      expect.objectContaining({
+        paymentId: 'txn-123',
+        provider: PaymentProvider.AIRTEL_MONEY,
+        amountTambala: 2500n,
+      }),
+    );
+    expect(transactionClient.oneKhusaWebhookEvent.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          processingStatus: 'PROCESSED',
+          paymentTransactionId: 'txn-123',
+        }),
+      }),
+    );
+  });
+
+  it('records failed OneKhusa events without a source reference for reconciliation', async () => {
+    const payload = {
+      connectorId: 550044,
+      merchantReferenceNumber: 'RAE-ABK-44728',
+      transactionAmount: 25,
+      transactionStatusCode: 'F',
+      responseCode: 'E307',
+      errorMessages: ['Transaction Not Found'],
+    };
+
+    await expect(
+      service.handleOneKhusaCallback(
+        makeSignedOneKhusaCallback('pushpayment.failed', payload),
+      ),
+    ).resolves.toEqual({
+      received: true,
+      duplicate: false,
+      pendingReconciliation: true,
+    });
+
+    expect(transactionClient.paymentAttempt.findMany).not.toHaveBeenCalled();
+    expect(transactionClient.oneKhusaWebhookEvent.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          processingStatus: 'PENDING_RECONCILIATION',
+        }),
+      }),
+    );
+    expect(transactionClient.paymentTransaction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reverses a successful OneKhusa payment and writes a compensating ledger posting', async () => {
+    const sourceReferenceNumber = 'd90c2a15e6324022a1807db7';
+    const providerReference = '260921VK4NEG9V';
+    const payload = {
+      connectorId: 550044,
+      sourceReferenceNumber,
+      transactionReferenceNumber: providerReference,
+      transactionAmount: 25,
+      transactionStatusCode: 'R',
+      responseCode: 'S100',
+    };
+    transactionClient.paymentAttempt.findMany.mockResolvedValue([
+      {
+        id: 'attempt-123',
+        status: PaymentAttemptStatus.SUCCEEDED,
+        provider: PaymentProvider.AIRTEL_MONEY,
+        providerRequestReference: sourceReferenceNumber,
+        providerReference,
+        transaction: {
+          id: 'txn-123',
+          publicReference: 'sp_payment-123',
+          merchantId: 'merchant-123',
+          provider: PaymentProvider.AIRTEL_MONEY,
+          providerReference,
+          paymentType: PaymentType.MWK,
+          status: PaymentStatus.SUCCEEDED,
+          mwkDetail: {
+            amountTambala: 2500,
+            feeTambala: 0n,
+            merchantNetTambala: 2500n,
+            currency: 'MWK',
+          },
+        },
+      },
+    ]);
+    transactionClient.paymentAttempt.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentTransaction.updateMany.mockResolvedValue({
+      count: 1,
+    });
+
+    await expect(
+      service.handleOneKhusaCallback(
+        makeSignedOneKhusaCallback('pushpayment.reversed', payload),
+      ),
+    ).resolves.toEqual({
+      received: true,
+      duplicate: false,
+      pendingReconciliation: false,
+    });
+
+    expect(ledgerPostingService.reverseSuccessfulPayment).toHaveBeenCalledWith(
+      transactionClient,
+      {
+        paymentId: 'txn-123',
+        publicReference: 'sp_payment-123',
+      },
+    );
+    expect(transactionClient.paymentTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: PaymentStatus.REVERSED }),
+      }),
+    );
+  });
+
+  it('rejects a OneKhusa callback with an invalid event signature before database access', async () => {
+    const callback = makeSignedOneKhusaCallback('pushpayment.success', {
+      connectorId: 550044,
+      sourceReferenceNumber: 'd90c2a15e6324022a1807db7',
+      transactionReferenceNumber: '260921VK4NEG9V',
+      transactionAmount: 25,
+      transactionStatusCode: 'S',
+      responseCode: 'S100',
+    });
+
+    await expect(
+      service.handleOneKhusaCallback({
+        ...callback,
+        signature: 'invalid',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(databaseService.$transaction).not.toHaveBeenCalled();
   });
 
   it('uses the configured NOWPayments fee and records the actual paid amount', async () => {

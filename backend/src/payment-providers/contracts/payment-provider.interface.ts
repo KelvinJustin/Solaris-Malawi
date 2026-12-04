@@ -16,9 +16,11 @@ export interface MobileMoneyInitiationInput {
     provider: MobileMoneyProvider;
     transactionReference: string;
     attemptReference: string;
+    providerRequestReference: string;
     amountTambala: number;
     currency: 'MWK';
     phoneNumber: string;
+    description: string | null;
 }
 
 /**

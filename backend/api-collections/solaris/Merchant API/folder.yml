@@ -1,0 +1,58 @@
+info:
+  name: Merchant API
+  type: folder
+  seq: 4
+
+scripts:
+  preRequest: |
+    const CryptoJS = require('crypto-js');
+
+    const path = req.getPath();
+    if (!path.startsWith('/v1/merchant-api/')) {
+      return;
+    }
+
+    const keyId = bru.getEnvVar('apiKeyId');
+    const secret = bru.getEnvVar('apiSecret');
+    if (!keyId || !secret) {
+      throw new Error('Set apiKeyId and apiSecret in the Solaris environment.');
+    }
+
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonceCharacters =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    let nonce = '';
+    for (let i = 0; i < 24; i += 1) {
+      nonce += nonceCharacters[
+        Math.floor(Math.random() * nonceCharacters.length)
+      ];
+    }
+    const method = req.getMethod().toUpperCase();
+    const query = req.getQueryString();
+    const pathAndQuery = query ? `${path}?${query}` : path;
+    const bodyOption = req.getBody({ raw: true });
+    const rawBody =
+      bodyOption === undefined || bodyOption === null
+        ? ''
+        : typeof bodyOption === 'string'
+          ? bodyOption
+          : JSON.stringify(bodyOption);
+    const bodyHash = CryptoJS.SHA256(rawBody).toString(CryptoJS.enc.Hex);
+    const canonical = [
+      timestamp,
+      nonce,
+      method,
+      pathAndQuery,
+      bodyHash,
+    ].join('\n');
+    const signature = CryptoJS.HmacSHA256(canonical, secret).toString(
+      CryptoJS.enc.Hex,
+    );
+
+    req.setHeader('X-Solaris-Key-Id', keyId);
+    req.setHeader('X-Solaris-Timestamp', timestamp);
+    req.setHeader('X-Solaris-Nonce', nonce);
+    req.setHeader('X-Solaris-Signature', signature);
+    bru.setEnvVar('apiTimestamp', timestamp);
+    bru.setEnvVar('apiNonce', nonce);
+    bru.setEnvVar('apiSignature', signature);

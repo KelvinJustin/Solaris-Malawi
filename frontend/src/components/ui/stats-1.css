@@ -1,0 +1,20 @@
+.stats-1 {
+  padding: clamp(1.5rem, 4vw, 3rem) 20px;
+  background: var(--background);
+  border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+}
+
+.stats-1__heading {
+  margin: 0 0 2rem;
+}
+
+.stats-1__card {
+  display: flex;
+  min-height: 156px;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid color-mix(in oklab, currentColor 12%, transparent);
+  border-radius: 0.375rem;
+  background: #fff;
+  padding: 1.25rem;
+}

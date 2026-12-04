@@ -522,6 +522,7 @@ describe('AuthController.getProfile', () => {
     const result = controller.getProfile({
       user: {
         userId: 'merchant-123',
+        name: 'Test Merchant',
         email: 'merchant@example.com',
         jti: 'token-identifier',
         exp: 1893456000,
@@ -530,6 +531,7 @@ describe('AuthController.getProfile', () => {
 
     expect(result).toEqual({
       userId: 'merchant-123',
+      name: 'Test Merchant',
       email: 'merchant@example.com',
     });
   });

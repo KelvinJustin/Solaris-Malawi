@@ -1,0 +1,117 @@
+.logo-carousel {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 0;
+  background: linear-gradient(180deg, #fff 0%, var(--background) 100%);
+}
+
+.logo-carousel::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: min(84%, 1100px);
+  height: 1px;
+  margin: 0 auto;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, currentColor 14%, transparent) 12%,
+    color-mix(in oklab, currentColor 14%, transparent) 88%,
+    transparent
+  );
+  content: "";
+}
+
+.logo-carousel__layout {
+  display: grid;
+  width: min(100% - 40px, 1180px);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 40px;
+  margin: 0 auto;
+}
+
+.logo-carousel__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.logo-carousel__frame {
+  position: relative;
+  grid-column: span 4;
+  min-width: 0;
+}
+
+.logo-carousel__viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.logo-carousel__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.logo-carousel__content {
+  display: flex;
+  margin-left: -16px;
+}
+
+.logo-carousel__item {
+  flex: 0 0 25%;
+  min-width: 0;
+  padding-left: 16px;
+  scroll-snap-align: start;
+}
+
+.logo-carousel__placeholder {
+  display: grid;
+  width: min(100%, 112px);
+  aspect-ratio: 1;
+  place-items: center;
+  margin-inline: auto;
+  border: 1px solid color-mix(in oklab, currentColor 12%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, currentColor 4%, transparent);
+  color: color-mix(in oklab, currentColor 55%, transparent);
+  font-size: 0.875rem;
+}
+
+.logo-carousel__fade {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--background),
+    transparent 12%,
+    transparent 88%,
+    var(--background)
+  );
+}
+
+@media (min-width: 1024px) {
+  .logo-carousel {
+    padding-block: 40px;
+  }
+
+  .logo-carousel__item {
+    flex-basis: 16.666667%;
+  }
+}
+
+@media (max-width: 640px) {
+  .logo-carousel__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .logo-carousel__frame {
+    grid-column: auto;
+  }
+}

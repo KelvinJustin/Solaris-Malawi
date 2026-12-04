@@ -36,13 +36,19 @@ function extractMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: init.method ?? "GET",
       credentials: "include",
-      headers: init.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {

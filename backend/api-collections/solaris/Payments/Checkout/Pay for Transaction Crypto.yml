@@ -11,7 +11,7 @@ http:
       value: application/json
   params:
     - name: token
-      value: replace-with-checkout-token
+      value: YJnV4yAQG7tfprkSlgC8pvHNbLgf1mi6WPvQDpdkfuk
       type: path
   body:
     type: json

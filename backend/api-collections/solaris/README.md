@@ -4,7 +4,7 @@ Bruno requests for the Solaris Malawi backend. This guide describes the requests
 
 ## Base URL and response conventions
 
-The **Smartpay** Bruno environment defines `baseUrl` as the API origin, without the version prefix:
+The **Solaris** Bruno environment defines `baseUrl` as the API origin, without the version prefix:
 
 ```text
 http://localhost:3000
@@ -750,7 +750,7 @@ Generate a fresh timestamp and the matching signature from the exact serialized 
   "providerReference": "test-provider-reference-001",
   "transactionReference": "sp_0123456789abcdef0123456789abcdef",
   "attemptReference": "66666666-6666-4666-8666-666666666666",
-  "amount": 150.00,
+  "amount": 150.0,
   "currency": "MWK",
   "provider": "TEST",
   "status": "SUCCESSFUL",
@@ -806,6 +806,66 @@ Content-Type: application/json
 ```
 
 Duplicate IPNs are acknowledged with `duplicate: true`.
+
+### OneKhusa Push Payment Webhook — `POST /v1/provider-callbacks/onekhusa`
+
+Receives the three OneKhusa Direct Push events for Solaris's existing Airtel
+Money and TNM Mpamba rails. This is a public provider callback, not a merchant
+API endpoint. Register the deployed public HTTPS URL with OneKhusa and enable
+all three event types: `pushpayment.success`, `pushpayment.failed`, and
+`pushpayment.reversed`.
+
+**Input — headers:**
+
+```http
+X-OneKhusa-Webhook-Event: pushpayment.success
+X-OneKhusa-Webhook-Signature: <hex-hmac-sha512-signature>
+X-OneKhusa-Merchant-Account-Number: 54625678
+Content-Type: application/json
+```
+
+Solaris verifies the HMAC-SHA512 signature against the exact raw JSON body with
+the secret configured for that event. Configure separate
+`ONEKHUSA_WEBHOOK_SUCCESS_SECRET`, `ONEKHUSA_WEBHOOK_FAILED_SECRET`, and
+`ONEKHUSA_WEBHOOK_REVERSED_SECRET` values. Do not copy a sample or reserialized
+body to calculate a production signature.
+
+**Success event JSON:**
+
+```json
+{
+  "connectorId": 550044,
+  "sourceReferenceNumber": "DII338KORK1",
+  "transactionReferenceNumber": "260921VK4NEG9V",
+  "transactionAmount": 15000,
+  "transactionStatusCode": "S",
+  "responseCode": "S100"
+}
+```
+
+For `pushpayment.failed`, OneKhusa may omit `sourceReferenceNumber` and
+`transactionReferenceNumber`, and can include `errorMessages`. Solaris records
+that event as pending reconciliation rather than guessing by phone or amount.
+A `pushpayment.reversed` event must include both references and use status code
+`R`; it reverses only a matching successful payment and posts a compensating
+ledger transaction.
+
+**Acknowledgement — `200 OK`:**
+
+```json
+{
+  "received": true,
+  "duplicate": false,
+  "pendingReconciliation": false
+}
+```
+
+Malformed payloads return `400`; invalid signature/account headers return
+`401`; data that contradicts a correlated payment returns `409`. A failed event
+without a reliable reference and an out-of-order/unmatched reversal are
+acknowledged with `pendingReconciliation: true` and retained for manual
+reconciliation. See [OneKhusa Direct Push Integration](../../docs/architecture/onekhusaIntegration.md)
+for the complete event, configuration, and ledger contract.
 
 ## Admin — merchant applications
 
@@ -1241,29 +1301,94 @@ Posts an approved settlement batch to the ledger. Requires a `SUPER_ADMIN`; an a
 }
 ```
 
+## Merchant API credentials and authentication
+
+The dashboard creates and manages merchant API credentials through JWT-authenticated routes:
+
+| Method   | Endpoint                     | Description                                                                               |
+| -------- | ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `POST`   | `/v1/merchants/api-keys`     | Create a TEST or LIVE key; the complete Bearer key is returned once.                     |
+| `GET`    | `/v1/merchants/api-keys`     | List credential metadata only.                                                            |
+| `GET`    | `/v1/merchants/api-keys/:id` | Get one credential by internal UUID; ciphertext and plaintext secrets are never returned. |
+| `DELETE` | `/v1/merchants/api-keys/:id` | Revoke a credential owned by the authenticated merchant.                                  |
+
+The server-to-server API uses the existing `/v1` prefix:
+
+| Method | Endpoint                                       | Description                                                                                            |
+| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `POST` | `/v1/payment-intents`                          | Create a payment and checkout session; use `Idempotency-Key`.                                         |
+| `GET`  | `/v1/payment-intents/:id`                      | Retrieve payment by public reference or internal UUID.                                                |
+| `POST` | `/v1/merchant-api/checkout/sessions`           | Create a hosted checkout through the existing transaction service; use `Idempotency-Key`.              |
+| `GET`  | `/v1/merchant-api/checkout/sessions/:id`       | Retrieve a checkout transaction by public reference or internal UUID.                                |
+| `GET`  | `/v1/merchant-api/transactions/:transactionId` | Get a transaction by public reference or internal UUID, scoped to the authenticated merchant.          |
+| `GET`  | `/v1/merchant-api/transactions`                | Cursor-paginate transactions with optional status, payment-method, reference, date, and limit filters. |
+
+New server integrations should use the complete key returned by key creation as a standard Bearer credential:
+
+```http
+Authorization: Bearer sk_test_<24-hex-key-id>.<43-character-secret>
+```
+
+Keep the key on a trusted merchant server. Do not send it from a browser or mobile application. TEST/LIVE are credential labels and access checks, not isolated payment data stores or provider environments; payment creation in either mode requires an approved merchant profile.
+
+The legacy HMAC request format remains supported for compatibility. Every signed merchant API request must include:
+
+```http
+X-Solaris-Key-Id: sk_test_or_sk_live_key_id
+X-Solaris-Timestamp: 1795468930
+X-Solaris-Nonce: unique-random-nonce
+X-Solaris-Signature: 64-character-hex-hmac
+```
+
+The HMAC canonical string is newline-separated:
+
+```text
+timestamp
+nonce
+HTTP_METHOD
+REQUEST_PATH_AND_QUERY
+SHA256_HEX_OF_RAW_REQUEST_BODY
+```
+
+Use the exact raw JSON bytes from the outgoing request. Use the API secret, not the API key ID or dashboard JWT, as the HMAC key. The backend accepts timestamps within five minutes and atomically reserves each nonce in Redis for five minutes. Redis failures return a service-unavailable response and must not authenticate the request. Bearer authentication does not use this nonce mechanism.
+
+The `Merchant API` folder has a reusable Bruno pre-request script for the legacy HMAC flow. It runs only for paths under `/v1/merchant-api/`, reads `apiKeyId` and `apiSecret` from the Solaris environment, and automatically generates a fresh 10-digit Unix timestamp, unique nonce, raw-body SHA-256, and HMAC-SHA256 signature for every send. It sets all four Solaris headers before the request is dispatched. The collection does not currently configure Bearer authentication for payment-intent routes; use the request examples in [Merchant Server Integration](../../docs/architecture/merchantApiIntegration.md) for that flow.
+
+You do not need to enter `apiTimestamp`, `apiNonce`, or `apiSignature`. These values must be generated per request because the nonce is intentionally single-use and the timestamp has a five-minute validation window.
+
+Never commit `apiKey`, `apiSecret`, live credentials, or real transaction data. TEST and LIVE key IDs use separate prefixes and credential records; LIVE authentication requires an approved, active merchant profile. Solaris does not currently isolate the payment data or downstream provider environment by key mode.
+
 ## Collection variables
 
-The **Smartpay** Bruno environment contains:
+The **Solaris** Bruno environment contains:
 
-| Variable | Purpose |
-|---|---|
-| `baseUrl` | API origin, without `/v1` |
-| `profileId` | Merchant profile UUID for admin application requests |
-| `documentId` | Merchant document UUID |
-| `uploadId` | Signed upload intent UUID |
-| `uploadUrl` | Presigned R2 URL returned by Request Document Upload URL |
-| `checkoutToken` | Token from the hosted checkout URL |
-| `publicReference` | Transaction public reference |
-| `attemptId` | Payment attempt UUID for the generic callback example |
-| `callbackTimestamp` | Fresh epoch-millisecond timestamp for generic callback signing |
-| `callbackSignature` | HMAC-SHA256 signature for the exact generic callback body |
-| `nowPaymentsSignature` | NOWPayments IPN HMAC-SHA512 signature |
-| `nowPaymentsPaymentId` | NOWPayments payment ID from the payment attempt |
-| `bankAccountId` | Existing bank account UUID for statement import |
-| `batchId` | Provider settlement batch UUID |
-| `bankStatementLineId` | Imported bank statement line UUID |
+| Variable               | Purpose                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| `baseUrl`              | API origin, without `/v1`                                          |
+| `profileId`            | Merchant profile UUID for admin application requests               |
+| `documentId`           | Merchant document UUID                                             |
+| `uploadId`             | Signed upload intent UUID                                          |
+| `uploadUrl`            | Presigned R2 URL returned by Request Document Upload URL           |
+| `checkoutToken`        | Token from the hosted checkout URL                                 |
+| `publicReference`      | Transaction public reference                                       |
+| `attemptId`            | Payment attempt UUID for the generic callback example              |
+| `callbackTimestamp`    | Fresh epoch-millisecond timestamp for generic callback signing     |
+| `callbackSignature`    | HMAC-SHA256 signature for the exact generic callback body          |
+| `nowPaymentsSignature` | NOWPayments IPN HMAC-SHA512 signature                              |
+| `nowPaymentsPaymentId` | NOWPayments payment ID from the payment attempt                    |
+| `bankAccountId`        | Existing bank account UUID for statement import                    |
+| `batchId`              | Provider settlement batch UUID                                     |
+| `bankStatementLineId`  | Imported bank statement line UUID                                  |
+| `apiKeyId`             | Merchant API public key ID beginning with `sk_test_` or `sk_live_` |
+| `apiSecret`            | One-time plaintext merchant API secret; never commit it            |
+| `apiKey`               | Complete one-time Bearer key; do not commit or expose it            |
+| `apiKeyInternalId`     | Internal merchant API credential UUID                              |
+| `apiIdempotencyKey`    | Idempotency key for merchant API checkout creation                 |
+| `apiTransactionId`     | Public transaction reference or internal UUID                      |
 
 Replace `replace-with-*` values with values from your environment before sending requests. Do not commit credentials, OTPs, cookies, signing secrets, or live payment data.
+
+After `POST /v1/merchants/api-keys` succeeds, copy the returned `id` into `apiKeyInternalId` before using Get API Key or Revoke API Key. Do not leave `{{apiKeyInternalId}}` as the literal path value. The backend validates the path as a UUID and returns `404` for a missing or non-UUID credential ID instead of attempting an invalid Prisma query.
 
 ## Response and integration notes
 
@@ -1277,28 +1402,29 @@ Replace `replace-with-*` values with values from your environment before sending
 
 The following implementation and API-contract documents provide additional detail for each collection area:
 
-| Collection area | Backend documentation |
-|---|---|
-| All routes and response contracts | [API Reference](../../docs/architecture/apiReference.md) |
-| Merchant authentication and cookies | [Authentication Contract](../../docs/architecture/authContract.md) |
-| Admin authentication and roles | [Admin Authentication Module](../../docs/architecture/AdminAuthModule.md) |
-| Merchant profiles and KYC | [Merchant Module](../../docs/architecture/merchantModule.md) · [Storage Module](../../docs/architecture/storageModule.md) |
-| Transactions, checkout, and callbacks | [Transactions Module](../../docs/architecture/transactionsModule.md) |
-| NOWPayments crypto payments and IPNs | [NOWPayments Integration](../../docs/architecture/nowpaymentsIntegration.md) · [NOWPayments Adapter](../../docs/architecture/nowpaymentsAdapter.md) |
-| Merchant application review | [Admin Module](../../docs/architecture/adminModule.md) |
-| Settlement workflows and ledger posting | [Ledger Module](../../docs/architecture/ledgerModule.md) |
+| Collection area                         | Backend documentation                                                                                                                               |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All routes and response contracts       | [API Reference](../../docs/architecture/apiReference.md)                                                                                            |
+| Merchant authentication and cookies     | [Authentication Contract](../../docs/architecture/authContract.md)                                                                                  |
+| Admin authentication and roles          | [Admin Authentication Module](../../docs/architecture/AdminAuthModule.md)                                                                           |
+| Merchant profiles and KYC               | [Merchant Module](../../docs/architecture/merchantModule.md) · [Storage Module](../../docs/architecture/storageModule.md)                           |
+| Transactions, checkout, and callbacks   | [Transactions Module](../../docs/architecture/transactionsModule.md)                                                                                |
+| NOWPayments crypto payments and IPNs    | [NOWPayments Integration](../../docs/architecture/nowpaymentsIntegration.md) · [NOWPayments Adapter](../../docs/architecture/nowpaymentsAdapter.md) |
+| OneKhusa mobile-money callbacks         | [OneKhusa Integration](../../docs/architecture/onekhusaIntegration.md)                                                                              |
+| Merchant application review             | [Admin Module](../../docs/architecture/adminModule.md)                                                                                              |
+| Settlement workflows and ledger posting | [Ledger Module](../../docs/architecture/ledgerModule.md)                                                                                            |
 
 ## Troubleshooting
 
-| Result | Check |
-|---|---|
-| Connection refused or timeout | Confirm the backend is running and `baseUrl` is the correct origin. |
-| `400 Bad Request` | Check required fields, enums, decimal-string formats, allowed content types, and unknown properties. |
-| `401 Unauthorized` | Sign in through the correct merchant/admin flow, retain the corresponding cookie, or verify callback headers and signatures. |
-| `403 Forbidden` | Check merchant approval state and the admin role required for the endpoint. |
-| `404 Not Found` | Check the `/v1` prefix and the resource ID, reference, or checkout token. |
-| `409 Conflict` | Check idempotency-key reuse, transaction state, and application/settlement workflow state. |
-| Upload completion fails | Use the unexpired presigned URL, matching `Content-Type`, a supported file signature, and a file no larger than 10 MiB. |
-| OTP email is missing | Check email-provider configuration and development logs; use the resend request after its cooldown. |
+| Result                        | Check                                                                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Connection refused or timeout | Confirm the backend is running and `baseUrl` is the correct origin.                                                          |
+| `400 Bad Request`             | Check required fields, enums, decimal-string formats, allowed content types, and unknown properties.                         |
+| `401 Unauthorized`            | Sign in through the correct merchant/admin flow, retain the corresponding cookie, or verify callback headers and signatures. |
+| `403 Forbidden`               | Check merchant approval state and the admin role required for the endpoint.                                                  |
+| `404 Not Found`               | Check the `/v1` prefix and the resource ID, reference, or checkout token.                                                    |
+| `409 Conflict`                | Check idempotency-key reuse, transaction state, and application/settlement workflow state.                                   |
+| Upload completion fails       | Use the unexpired presigned URL, matching `Content-Type`, a supported file signature, and a file no larger than 10 MiB.      |
+| OTP email is missing          | Check email-provider configuration and development logs; use the resend request after its cooldown.                          |
 
 Use development accounts and data. Delete Account is destructive from the merchant's perspective, and payment/callback requests should only be tested in an environment and with credentials you are authorized to use.

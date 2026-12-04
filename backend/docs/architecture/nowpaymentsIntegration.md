@@ -56,7 +56,7 @@ All routes use the global `/v1` prefix. Examples use `https://api.example.com`; 
 }
 ```
 
-The amount is normalized without insignificant trailing zeroes. The server requires the merchant profile to be `APPROVED` (`403 Forbidden`, `ForbiddenException`). Invalid fields, unsupported pairs, and missing/invalid idempotency keys result in `400 Bad Request` (`BadRequestException`); a conflicting idempotency-key reuse results in `409 Conflict` (`ConflictException`). A missing/invalid `CHECKOUT_BASE_URL` or a stored transaction without its matching payment detail results in `500 Internal Server Error` (`InternalServerErrorException`). Authentication and Arcjet guards can reject the request before service validation.
+The amount is normalized without insignificant trailing zeroes. The server requires the merchant profile to be `APPROVED` (`403 Forbidden`, `ForbiddenException`). Invalid fields, unsupported pairs, and missing/invalid idempotency keys result in `400 Bad Request` (`BadRequestException`); a conflicting idempotency-key reuse results in `409 Conflict` (`ConflictException`). A missing/invalid `FRONTEND_URL` or a stored transaction without its matching payment detail results in `500 Internal Server Error` (`InternalServerErrorException`). Authentication and Arcjet guards can reject the request before service validation.
 
 ```bash
 curl -X POST "https://api.example.com/v1/transactions" \
@@ -253,7 +253,7 @@ When a payment is `finished`, ledger posting uses `actually_paid`, not merely th
 | `NOWPAYMENTS_BASE_URL` | Defaults to `https://api.nowpayments.io/v1`. | NOWPayments API base; use the documented sandbox base for sandbox testing. |
 | `PUBLIC_API_BASE_URL` | Required in production; no default. | Public backend base embedded in the IPN callback URL. Production requires HTTPS. |
 | `NOWPAYMENTS_FEE_BPS` | Defaults to `0`. | Crypto fee in basis points; must be an integer from `0` through `9999`. |
-| `CHECKOUT_BASE_URL` | No default. | Base for generated hosted checkout URLs; must be configured as a valid HTTPS URL, except localhost is permitted for development. |
+| `FRONTEND_URL` | No default. | Frontend origin used for CORS and generated hosted checkout links; use HTTPS in production. |
 | `NODE_ENV` | Environment-provided. | In `production`, startup fails if the API key, IPN secret, or public HTTPS callback URL is missing. |
 
 The required USD price reference is obtained from NOWPayments at initiation and is not controlled by an additional FX environment variable. `NOWPAYMENTS_FEE_BPS` affects crypto ledger fee/net only.

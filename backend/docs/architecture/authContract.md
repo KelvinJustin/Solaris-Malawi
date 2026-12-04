@@ -21,6 +21,21 @@ Registration is completed with `POST /auth/verify-email`: a correct emailed code
 
 The JWT strategy accepts tokens from two sources: the `access_token` cookie, or an `Authorization: Bearer <token>` header. Browser clients should rely on the cookie.
 
+### Merchant API credentials are separate
+
+The merchant API also accepts a server-side credential through
+`Authorization: Bearer <full-api-key>`. This is not a merchant JWT and must not
+be used as a dashboard session. Create/revoke API credentials through the
+JWT-authenticated `/v1/merchants/api-keys` routes; the full API key is returned
+only by the create response. Use the complete value as the Bearer token and
+store it only on a trusted merchant server.
+
+The legacy merchant API HMAC header flow remains supported for compatibility.
+It is a separate authentication mechanism from both dashboard JWT sessions and
+the new API-key Bearer format. See
+[Merchant Server Integration](./merchantApiIntegration.md) for credential
+lifecycle, allowed merchant API routes, and the current TEST/LIVE limitations.
+
 ### Endpoint Table
 
 | Method | Endpoint | Purpose | Auth Required |
