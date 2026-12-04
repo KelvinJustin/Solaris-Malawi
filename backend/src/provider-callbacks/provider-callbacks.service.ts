@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import {
   PaymentAttemptStatus,
@@ -12,7 +14,7 @@ import {
   PaymentStatus,
   PaymentType,
 } from '../generated/prisma/enums.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
 import { DatabaseService } from '../database/database.service.js';
 import { LedgerPostingService } from '../ledger/ledger-posting.service.js';
 import {
@@ -23,12 +25,77 @@ import {
 import { mapNowPaymentsStatus } from '../payment-providers/adapters/nowpayments/nowpayments-status.util.js';
 import type { NowPaymentsIpnPayload } from '../payment-providers/adapters/nowpayments/nowpayments-webhook-payload.guard.js';
 import { CryptoLedgerPostingService } from '../ledger/crypto-ledger-posting.service.js';
+import {
+  createOneKhusaWebhookEventHash,
+  isOneKhusaPushPaymentWebhookPayload,
+  isOneKhusaWebhookEvent,
+  type OneKhusaPushPaymentWebhookPayload,
+  type OneKhusaWebhookEvent,
+  verifyOneKhusaWebhookSignature,
+} from '../payment-providers/adapters/onekhusa/onekhusa-webhook.util.js';
 
 interface CallbackInput {
   body: ProviderCallbackDto;
   rawBody: Buffer;
   timestamp?: string;
   signature?: string;
+}
+
+interface OneKhusaCallbackInput {
+  event?: string;
+  signature?: string;
+  merchantAccountNumber?: string;
+  rawBody: Buffer;
+  payload: unknown;
+}
+
+const oneKhusaStatusByEvent: Record<OneKhusaWebhookEvent, string> = {
+  'pushpayment.success': 'S',
+  'pushpayment.failed': 'F',
+  'pushpayment.reversed': 'R',
+};
+
+const oneKhusaSecretKeyByEvent: Record<OneKhusaWebhookEvent, string> = {
+  'pushpayment.success': 'onekhusa.webhookSuccessSecret',
+  'pushpayment.failed': 'onekhusa.webhookFailedSecret',
+  'pushpayment.reversed': 'onekhusa.webhookReversedSecret',
+};
+
+const oneKhusaProviders = [
+  PaymentProvider.AIRTEL_MONEY,
+  PaymentProvider.TN_MPAMBA,
+] as const;
+
+const activeOneKhusaPaymentStatuses: PaymentStatus[] = [
+  PaymentStatus.CREATED,
+  PaymentStatus.PROCESSING,
+  PaymentStatus.PENDING_RECONCILIATION,
+];
+
+const activeOneKhusaAttemptStatuses: PaymentAttemptStatus[] = [
+  PaymentAttemptStatus.STARTED,
+  PaymentAttemptStatus.PROCESSING,
+  PaymentAttemptStatus.UNKNOWN,
+];
+
+function toTambala(amount: number | string): number | undefined {
+  const amountString = String(amount);
+  const match = /^(0|[1-9]\d{0,14})(?:\.(\d{1,2}))?$/.exec(amountString);
+  if (!match) return undefined;
+  const wholeUnits = match[1];
+  if (!wholeUnits) return undefined;
+
+  const tambala =
+    BigInt(wholeUnits) * 100n +
+    BigInt((match[2] ?? '').padEnd(2, '0') || '0');
+  if (tambala <= 0n || tambala > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return undefined;
+  }
+  return Number(tambala);
+}
+
+function oneKhusaSecretKey(event: OneKhusaWebhookEvent): string {
+  return oneKhusaSecretKeyByEvent[event];
 }
 
 @Injectable()
@@ -274,6 +341,536 @@ export class ProviderCallbacksService {
 
       return { received: true, duplicate: false };
     });
+  }
+
+  async handleOneKhusaCallback(input: OneKhusaCallbackInput) {
+    const event = input.event;
+    if (!input.rawBody?.length || !isOneKhusaWebhookEvent(event)) {
+      throw new BadRequestException('Invalid OneKhusa webhook event');
+    }
+
+    const secret = this.configService.get<string>(
+      oneKhusaSecretKey(event),
+    );
+    if (!secret) {
+      throw new InternalServerErrorException(
+        'OneKhusa webhook secret is not configured for this event',
+      );
+    }
+    if (
+      !verifyOneKhusaWebhookSignature(
+        input.rawBody,
+        input.signature,
+        secret,
+      )
+    ) {
+      throw new UnauthorizedException('Invalid OneKhusa webhook signature');
+    }
+
+    const merchantAccountNumber = input.merchantAccountNumber;
+    const configuredAccount = this.configService.get<number>(
+      'onekhusa.merchantAccountNumber',
+    );
+    if (
+      !configuredAccount
+    ) {
+      throw new InternalServerErrorException(
+        'OneKhusa merchant account is not configured',
+      );
+    }
+    if (
+      !merchantAccountNumber ||
+      !/^\d{8}$/.test(merchantAccountNumber) ||
+      merchantAccountNumber !== String(configuredAccount)
+    ) {
+      throw new UnauthorizedException(
+        'OneKhusa merchant account does not match configuration',
+      );
+    }
+
+    if (!isOneKhusaPushPaymentWebhookPayload(input.payload)) {
+      throw new BadRequestException('Invalid OneKhusa webhook payload');
+    }
+    const payload = input.payload;
+    if (payload.transactionStatusCode !== oneKhusaStatusByEvent[event]) {
+      throw new BadRequestException(
+        'OneKhusa webhook event and transaction status do not match',
+      );
+    }
+
+    const amountTambala = toTambala(payload.transactionAmount);
+    if (amountTambala === undefined) {
+      throw new BadRequestException('Invalid OneKhusa transaction amount');
+    }
+
+    if (
+      event !== 'pushpayment.failed' &&
+      !payload.sourceReferenceNumber
+    ) {
+      throw new BadRequestException(
+        'OneKhusa webhook is missing its source reference',
+      );
+    }
+
+    const eventHash = createOneKhusaWebhookEventHash(
+      event,
+      input.rawBody,
+    );
+    const eventData = this.oneKhusaAuditData(
+      eventHash,
+      event,
+      merchantAccountNumber,
+      payload,
+    );
+
+    try {
+      return await this.database.$transaction(async (tx) => {
+        const existingEvent = await tx.oneKhusaWebhookEvent.findUnique({
+          where: { eventHash },
+        });
+        if (existingEvent) {
+          if (existingEvent.processingStatus === 'REJECTED') {
+            throw new ConflictException(
+              'This OneKhusa webhook was previously rejected',
+            );
+          }
+          return {
+            received: true,
+            duplicate: true,
+            pendingReconciliation:
+              existingEvent.processingStatus === 'PENDING_RECONCILIATION',
+          };
+        }
+
+        const eventRecord = await tx.oneKhusaWebhookEvent.create({
+          data: eventData,
+        });
+        const result = await this.applyOneKhusaEvent(
+          tx,
+          event,
+          payload,
+          amountTambala,
+        );
+        await tx.oneKhusaWebhookEvent.update({
+          where: { id: eventRecord.id },
+          data: {
+            processingStatus: result.pendingReconciliation
+              ? 'PENDING_RECONCILIATION'
+              : 'PROCESSED',
+            paymentTransactionId: result.paymentTransactionId,
+            processingMessage: result.message,
+          },
+        });
+        return {
+          received: true,
+          duplicate: result.duplicate,
+          pendingReconciliation: result.pendingReconciliation,
+        };
+      });
+    } catch (error) {
+      let callbackError = error;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existingEvent = await this.database.oneKhusaWebhookEvent.findUnique({
+          where: { eventHash },
+        });
+        if (existingEvent?.processingStatus === 'REJECTED') {
+          throw new ConflictException(
+            'This OneKhusa webhook was previously rejected',
+          );
+        }
+        if (existingEvent) {
+          return {
+            received: true,
+            duplicate: true,
+            pendingReconciliation:
+              existingEvent.processingStatus === 'PENDING_RECONCILIATION',
+          };
+        }
+        callbackError = new ConflictException(
+          'OneKhusa callback conflicts with an existing provider reference',
+        );
+      }
+
+      if (
+        callbackError instanceof HttpException &&
+        callbackError.getStatus() < 500
+      ) {
+        try {
+          await this.database.oneKhusaWebhookEvent.create({
+            data: {
+              ...eventData,
+              processingStatus: 'REJECTED',
+              processingMessage: callbackError.message.slice(0, 500),
+            },
+          });
+        } catch (auditError) {
+          if (
+            !(
+              auditError instanceof Prisma.PrismaClientKnownRequestError &&
+              auditError.code === 'P2002'
+            )
+          ) {
+            throw auditError;
+          }
+        }
+      }
+      throw callbackError;
+    }
+  }
+
+  private oneKhusaAuditData(
+    eventHash: string,
+    event: OneKhusaWebhookEvent,
+    merchantAccountNumber: string,
+    payload: OneKhusaPushPaymentWebhookPayload,
+  ) {
+    return {
+      eventHash,
+      event,
+      merchantAccountNumber,
+      connectorId: payload.connectorId,
+      sourceReferenceNumber: payload.sourceReferenceNumber,
+      merchantReferenceNumber: payload.merchantReferenceNumber,
+      transactionReferenceNumber: payload.transactionReferenceNumber,
+      transactionAmount: String(payload.transactionAmount),
+      transactionStatusCode: payload.transactionStatusCode,
+      responseCode: payload.responseCode,
+    };
+  }
+
+  private async applyOneKhusaEvent(
+    tx: Prisma.TransactionClient,
+    event: OneKhusaWebhookEvent,
+    payload: OneKhusaPushPaymentWebhookPayload,
+    amountTambala: number,
+  ): Promise<{
+    duplicate: boolean;
+    pendingReconciliation: boolean;
+    paymentTransactionId?: string;
+    message?: string;
+  }> {
+    if (!payload.sourceReferenceNumber) {
+      return {
+        duplicate: false,
+        pendingReconciliation: true,
+        message:
+          'Failed event omitted sourceReferenceNumber; payment was not correlated.',
+      };
+    }
+
+    const attempts = await tx.paymentAttempt.findMany({
+      where: {
+        provider: { in: [...oneKhusaProviders] },
+        providerRequestReference: payload.sourceReferenceNumber,
+      },
+      include: { transaction: { include: { mwkDetail: true } } },
+      take: 2,
+    });
+    if (attempts.length !== 1) {
+      return {
+        duplicate: false,
+        pendingReconciliation: true,
+        message:
+          attempts.length === 0
+            ? 'No payment attempt matches this source reference.'
+            : 'Source reference matches multiple payment attempts.',
+      };
+    }
+
+    const attempt = attempts[0];
+    if (!attempt) {
+      return {
+        duplicate: false,
+        pendingReconciliation: true,
+        message: 'No payment attempt matches this source reference.',
+      };
+    }
+    const transaction = attempt.transaction;
+    const expectedConnector =
+      attempt.provider === PaymentProvider.AIRTEL_MONEY
+        ? this.configService.get<number>('onekhusa.airtelConnectorId')
+        : this.configService.get<number>('onekhusa.tnmConnectorId');
+
+    if (!expectedConnector) {
+      throw new InternalServerErrorException(
+        `OneKhusa connector is not configured for ${attempt.provider}`,
+      );
+    }
+    if (
+      payload.connectorId !== expectedConnector ||
+      transaction.provider !== attempt.provider ||
+      transaction.paymentType !== PaymentType.MWK ||
+      !transaction.mwkDetail ||
+      transaction.mwkDetail.currency !== 'MWK' ||
+      transaction.mwkDetail.amountTambala !== amountTambala
+    ) {
+      throw new ConflictException(
+        'OneKhusa callback does not match the stored payment',
+      );
+    }
+
+    const providerTransactionReference =
+      payload.transactionReferenceNumber ?? undefined;
+    if (
+      (transaction.providerReference !== null &&
+        transaction.providerReference !== payload.sourceReferenceNumber &&
+        transaction.providerReference !== providerTransactionReference) ||
+      (attempt.providerReference !== null &&
+        attempt.providerReference !== payload.sourceReferenceNumber &&
+        attempt.providerReference !== providerTransactionReference)
+    ) {
+      throw new ConflictException(
+        'OneKhusa callback reference conflicts with the stored payment',
+      );
+    }
+
+    if (event === 'pushpayment.reversed') {
+      return this.applyOneKhusaReversal(
+        tx,
+        attempt,
+        transaction,
+        payload,
+        providerTransactionReference,
+      );
+    }
+
+    if (event === 'pushpayment.success') {
+      if (
+        transaction.status === PaymentStatus.SUCCEEDED &&
+        attempt.status === PaymentAttemptStatus.SUCCEEDED
+      ) {
+        if (
+          !providerTransactionReference ||
+          transaction.providerReference !== providerTransactionReference ||
+          attempt.providerReference !== providerTransactionReference
+        ) {
+          throw new ConflictException(
+            'Duplicate OneKhusa success has a different provider reference',
+          );
+        }
+        return {
+          duplicate: true,
+          pendingReconciliation: false,
+          paymentTransactionId: transaction.id,
+        };
+      }
+
+      if (
+        !providerTransactionReference ||
+        !activeOneKhusaPaymentStatuses.includes(transaction.status) ||
+        !activeOneKhusaAttemptStatuses.includes(attempt.status)
+      ) {
+        throw new ConflictException(
+          'OneKhusa success conflicts with the current payment state',
+        );
+      }
+
+      const now = new Date();
+      const attemptUpdated = await tx.paymentAttempt.updateMany({
+        where: {
+          id: attempt.id,
+          status: {
+            in: activeOneKhusaAttemptStatuses,
+          },
+        },
+        data: {
+          status: PaymentAttemptStatus.SUCCEEDED,
+          providerReference: providerTransactionReference,
+          completedAt: now,
+        },
+      });
+      const transactionUpdated = await tx.paymentTransaction.updateMany({
+        where: {
+          id: transaction.id,
+          status: {
+            in: activeOneKhusaPaymentStatuses,
+          },
+        },
+        data: {
+          status: PaymentStatus.SUCCEEDED,
+          providerReference: providerTransactionReference,
+          processedAt: now,
+        },
+      });
+      if (attemptUpdated.count !== 1 || transactionUpdated.count !== 1) {
+        throw new ConflictException(
+          'Payment changed while processing the OneKhusa success event',
+        );
+      }
+
+      await this.ledgerPostingService.postSuccessfulPayment(tx, {
+        paymentId: transaction.id,
+        publicReference: transaction.publicReference,
+        merchantId: transaction.merchantId,
+        provider: attempt.provider,
+        amountTambala: BigInt(transaction.mwkDetail.amountTambala),
+        feeTambala: transaction.mwkDetail.feeTambala,
+        merchantNetTambala: transaction.mwkDetail.merchantNetTambala,
+        currency: transaction.mwkDetail.currency,
+        source: 'CALLBACK',
+      });
+      return {
+        duplicate: false,
+        pendingReconciliation: false,
+        paymentTransactionId: transaction.id,
+      };
+    }
+
+    if (
+      transaction.status === PaymentStatus.FAILED &&
+      attempt.status === PaymentAttemptStatus.FAILED
+    ) {
+      return {
+        duplicate: true,
+        pendingReconciliation: false,
+        paymentTransactionId: transaction.id,
+      };
+    }
+    if (
+      !activeOneKhusaPaymentStatuses.includes(transaction.status) ||
+      !activeOneKhusaAttemptStatuses.includes(attempt.status)
+    ) {
+      throw new ConflictException(
+        'OneKhusa failure conflicts with the current payment state',
+      );
+    }
+
+    const failureMessage = 'OneKhusa reported that the payment failed.';
+    const now = new Date();
+    const failedAttempt = await tx.paymentAttempt.updateMany({
+      where: {
+        id: attempt.id,
+        status: {
+          in: activeOneKhusaAttemptStatuses,
+        },
+      },
+      data: {
+        status: PaymentAttemptStatus.FAILED,
+        failureCode: payload.responseCode,
+        failureMessage,
+        completedAt: now,
+      },
+    });
+    const failedTransaction = await tx.paymentTransaction.updateMany({
+      where: {
+        id: transaction.id,
+        status: {
+          in: activeOneKhusaPaymentStatuses,
+        },
+      },
+      data: {
+        status: PaymentStatus.FAILED,
+        failureCode: payload.responseCode,
+        failureMessage,
+        processedAt: now,
+      },
+    });
+    if (failedAttempt.count !== 1 || failedTransaction.count !== 1) {
+      throw new ConflictException(
+        'Payment changed while processing the OneKhusa failure event',
+      );
+    }
+    return {
+      duplicate: false,
+      pendingReconciliation: false,
+      paymentTransactionId: transaction.id,
+    };
+  }
+
+  private async applyOneKhusaReversal(
+    tx: Prisma.TransactionClient,
+    attempt: {
+      id: string;
+      status: PaymentAttemptStatus;
+      providerReference: string | null;
+    },
+    transaction: {
+      id: string;
+      publicReference: string;
+      status: PaymentStatus;
+      providerReference: string | null;
+    },
+    payload: OneKhusaPushPaymentWebhookPayload,
+    providerTransactionReference: string | undefined,
+  ) {
+    if (
+      transaction.status === PaymentStatus.REVERSED &&
+      attempt.status === PaymentAttemptStatus.REVERSED
+    ) {
+      if (
+        !providerTransactionReference ||
+        transaction.providerReference !== providerTransactionReference ||
+        attempt.providerReference !== providerTransactionReference
+      ) {
+        throw new ConflictException(
+          'Duplicate OneKhusa reversal has a different provider reference',
+        );
+      }
+      return {
+        duplicate: true,
+        pendingReconciliation: false,
+        paymentTransactionId: transaction.id,
+      };
+    }
+
+    if (
+      transaction.status !== PaymentStatus.SUCCEEDED ||
+      attempt.status !== PaymentAttemptStatus.SUCCEEDED ||
+      !providerTransactionReference ||
+      transaction.providerReference !== providerTransactionReference ||
+      attempt.providerReference !== providerTransactionReference
+    ) {
+      return {
+        duplicate: false,
+        pendingReconciliation: true,
+        paymentTransactionId: transaction.id,
+        message:
+          'Reversal did not match a confirmed successful payment and requires reconciliation.',
+      };
+    }
+
+    await this.ledgerPostingService.reverseSuccessfulPayment(tx, {
+      paymentId: transaction.id,
+      publicReference: transaction.publicReference,
+    });
+    const now = new Date();
+    const reversedAttempt = await tx.paymentAttempt.updateMany({
+      where: {
+        id: attempt.id,
+        status: PaymentAttemptStatus.SUCCEEDED,
+        providerReference: providerTransactionReference,
+      },
+      data: {
+        status: PaymentAttemptStatus.REVERSED,
+        completedAt: now,
+      },
+    });
+    const reversedTransaction = await tx.paymentTransaction.updateMany({
+      where: {
+        id: transaction.id,
+        status: PaymentStatus.SUCCEEDED,
+        providerReference: providerTransactionReference,
+      },
+      data: {
+        status: PaymentStatus.REVERSED,
+        processedAt: now,
+        failureCode: payload.responseCode,
+        failureMessage: 'Payment reversed by OneKhusa.',
+      },
+    });
+    if (reversedAttempt.count !== 1 || reversedTransaction.count !== 1) {
+      throw new ConflictException(
+        'Payment changed while processing the OneKhusa reversal event',
+      );
+    }
+    return {
+      duplicate: false,
+      pendingReconciliation: false,
+      paymentTransactionId: transaction.id,
+    };
   }
 
   /**

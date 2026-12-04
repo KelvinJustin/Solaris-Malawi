@@ -10,6 +10,7 @@ import { MerchantApiCryptoService } from './merchant-api-crypto.service.js';
 import { MerchantApiAuthService } from './merchant-api-auth.service.js';
 import { MerchantApiAuthGuard } from './merchant-api-auth.guard.js';
 import { MerchantApiRedisService } from './redis/merchant-api-redis.service.js';
+import { PaymentIntentsController } from './payment-intents.controller.js';
 
 @Module({
   imports: [
@@ -18,7 +19,11 @@ import { MerchantApiRedisService } from './redis/merchant-api-redis.service.js';
     AuthModule,
     TransactionsModule,
   ],
-  controllers: [MerchantApiKeysController, MerchantApiController],
+  controllers: [
+    MerchantApiKeysController,
+    MerchantApiController,
+    PaymentIntentsController,
+  ],
   providers: [
     MerchantApiKeysService,
     MerchantApiCryptoService,

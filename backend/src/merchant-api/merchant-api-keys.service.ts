@@ -74,6 +74,7 @@ export class MerchantApiKeysService {
     const keyId = `sk_${prefix}_${randomBytes(12).toString('hex')}`;
     const secret = this.crypto.generateSecret();
     const encrypted = this.crypto.encrypt(secret);
+    const apiKey = `${keyId}.${secret}`;
 
     const credential = await this.database.merchantApiKey.create({
       data: {
@@ -82,7 +83,7 @@ export class MerchantApiKeysService {
         secretCiphertext: encrypted.ciphertext,
         secretIv: encrypted.iv,
         secretAuthTag: encrypted.authTag,
-        secretFingerprint: this.crypto.fingerprint(secret),
+        secretFingerprint: this.crypto.fingerprint(apiKey),
         environment: input.environment,
         name: input.name?.trim() || null,
         expiresAt,
@@ -94,6 +95,7 @@ export class MerchantApiKeysService {
       id: credential.id,
       keyId: credential.keyId,
       secret,
+      apiKey,
       environment: credential.environment,
       name: credential.name,
       expiresAt: credential.expiresAt,

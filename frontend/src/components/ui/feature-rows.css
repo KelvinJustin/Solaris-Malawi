@@ -1,5 +1,5 @@
 .feature-row {
-  padding: clamp(3rem, 6vw, 6rem) 20px;
+  padding: clamp(3rem, 4vw, 4rem) 20px;
   border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
 }
 

@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/states";
 
 export const Route = createFileRoute("/_authed/profile")({
-  head: () => ({ meta: [{ title: "Business profile — SmartPay Malawi" }] }),
+  head: () => ({ meta: [{ title: "Business profile | Solaris" }] }),
   component: BusinessProfile,
 });
 

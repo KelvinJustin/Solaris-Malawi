@@ -145,6 +145,69 @@ export class LedgerPostingService {
     });
   }
 
+  async reverseSuccessfulPayment(
+    tx: Prisma.TransactionClient,
+    payment: { paymentId: string; publicReference: string },
+  ) {
+    const postingKey = {
+      sourceType_sourceId_postingPurpose: {
+        sourceType: 'PAYMENT',
+        sourceId: payment.paymentId,
+        postingPurpose: 'REVERSAL',
+      },
+    };
+    const existing = await tx.ledgerTransaction.findUnique({
+      where: postingKey,
+      include: { entries: true },
+    });
+    if (existing) {
+      if (existing.status !== LedgerTransactionStatus.POSTED) {
+        throw new InternalServerErrorException(
+          'Existing payment reversal posting is not posted',
+        );
+      }
+      return existing;
+    }
+
+    const original = await tx.ledgerTransaction.findUnique({
+      where: {
+        sourceType_sourceId_postingPurpose: {
+          sourceType: 'PAYMENT',
+          sourceId: payment.paymentId,
+          postingPurpose: 'SUCCESS',
+        },
+      },
+      include: { entries: true },
+    });
+    if (
+      !original ||
+      original.status !== LedgerTransactionStatus.POSTED ||
+      original.entries.length < 2
+    ) {
+      throw new InternalServerErrorException(
+        'Successful payment ledger posting is missing or invalid',
+      );
+    }
+
+    return this.postEntries(tx, {
+      sourceType: 'PAYMENT',
+      sourceId: payment.paymentId,
+      postingPurpose: 'REVERSAL',
+      type: LedgerTransactionType.PAYMENT_REVERSAL,
+      currency: original.currency,
+      description: `Reversed payment ${payment.publicReference}`,
+      provenance: 'ONEKHUSA_WEBHOOK',
+      entries: original.entries.map((entry) => ({
+        accountId: entry.accountId,
+        direction:
+          entry.direction === LedgerEntryDirection.DEBIT
+            ? LedgerEntryDirection.CREDIT
+            : LedgerEntryDirection.DEBIT,
+        amountTambala: entry.amountTambala,
+      })),
+    });
+  }
+
   async postProviderSettlement(
     tx: Prisma.TransactionClient,
     settlement: ProviderSettlementPosting,

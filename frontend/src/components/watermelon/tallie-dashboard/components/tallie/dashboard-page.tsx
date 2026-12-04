@@ -3,6 +3,7 @@ import { ResourceBoundary, Skeleton } from "@/components/states";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
+import { formatAmountFromMinorUnits } from "@/lib/merchant-transactions";
 import { useResource } from "@/lib/use-resource";
 import { Banknote, Clock3, Coins, Receipt } from "lucide-react";
 import {
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { CreatePaymentDialog } from "./create-payment-dialog";
+import { DashboardLink, useDashboardNavigation } from "./navigation";
 
 const metricIcons = {
   fiat: Banknote,
@@ -46,7 +48,8 @@ type PaymentStatus =
   | "PROCESSING"
   | "SUCCEEDED"
   | "FAILED"
-  | "PENDING_RECONCILIATION";
+  | "PENDING_RECONCILIATION"
+  | "REVERSED";
 
 type PaymentTransaction = {
   publicReference: string;
@@ -73,6 +76,7 @@ const transactionStatusFilters = [
   { value: "SUCCEEDED", label: "Succeeded" },
   { value: "FAILED", label: "Failed" },
   { value: "PENDING_RECONCILIATION", label: "Pending reconciliation" },
+  { value: "REVERSED", label: "Reversed" },
 ] as const;
 
 type TransactionStatusFilter =
@@ -107,11 +111,14 @@ const statusConfig: Record<
     className: "text-(--status-processing)",
     Icon: WarningIcon,
   },
+  REVERSED: {
+    label: "Reversed",
+    className: "text-(--status-exception)",
+    Icon: StatusWarningIcon,
+  },
 };
 
 const tableHeadClassName = "h-12.5 bg-muted text-base tracking-tight";
-
-const outlineActionClassName = "h-8.5 gap-1 px-3.5 shadow-xs";
 
 type OverviewMetrics = {
   totalPayments: number;
@@ -122,24 +129,15 @@ type OverviewMetrics = {
 
 const countFormatter = new Intl.NumberFormat();
 
-function formatMinorBalance(currency: string, amountMinorUnits: string) {
-  const amount = BigInt(amountMinorUnits);
-  const sign = amount < 0n ? "-" : "";
-  const absoluteAmount = amount < 0n ? -amount : amount;
-  const whole = countFormatter.format(absoluteAmount / 100n);
-  const fraction = (absoluteAmount % 100n).toString().padStart(2, "0");
-  return `${sign}${currency} ${whole}.${fraction}`;
-}
-
 function formatPaymentAmount(transaction: PaymentTransaction) {
   if (transaction.asset) {
     const network = transaction.network ? ` · ${transaction.network}` : "";
     return `${transaction.amount ?? "—"} ${transaction.asset}${network}`;
   }
   if (transaction.currency && transaction.amountTambala !== undefined) {
-    return formatMinorBalance(
+    return formatAmountFromMinorUnits(
+      transaction.amountTambala,
       transaction.currency,
-      String(transaction.amountTambala),
     );
   }
   return "—";
@@ -153,6 +151,7 @@ function isTransactionStatusFilter(
 
 export function DashboardPage() {
   const { expireSession } = useAuth();
+  const { searchQuery } = useDashboardNavigation();
   const [isCreatePaymentOpen, setIsCreatePaymentOpen] = useState(false);
   const [statusFilter, setStatusFilter] =
     useState<TransactionStatusFilter>("all");
@@ -246,7 +245,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
-      <section className="flex flex-col gap-5 rounded-xl border bg-card p-4 sm:p-5">
+      <section className="flex flex-col gap-5 border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-2xl font-semibold tracking-tight text-primary">
             Overview
@@ -340,7 +339,7 @@ export function DashboardPage() {
                           )}
                         >
                           {metric.id === "fiat-balances"
-                            ? formatMinorBalance("MWK", metric.value)
+                            ? formatAmountFromMinorUnits(metric.value, "MWK")
                             : metric.value}
                         </p>
                         <div className="flex items-center gap-1 text-xs">
@@ -370,13 +369,20 @@ export function DashboardPage() {
             </p>
           </div>
           <div className="flex w-full items-center justify-between md:w-auto md:justify-start md:gap-2">
+            <DashboardLink
+              href="/transactions"
+              className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              View all
+            </DashboardLink>
             <DropdownMenu>
               <DropdownMenuTrigger
                 type="button"
-                className={buttonVariants({
-                  variant: "outline",
-                  className: outlineActionClassName,
-                })}
+                className={cn(
+                  buttonVariants({
+                    size: "sm",
+                  }),
+                )}
               >
                 {statusFilter === "all" ? "Filter" : activeFilterLabel}
                 <FadersHorizontalIcon />
@@ -406,8 +412,7 @@ export function DashboardPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
-              variant="outline"
-              className={outlineActionClassName}
+              size="sm"
               onClick={handleExport}
               disabled={transactions.status !== "success"}
             >
@@ -424,18 +429,43 @@ export function DashboardPage() {
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
+              className="border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
             >
               Loading transactions…
             </div>
           }
         >
           {(page) => {
-            const rows = [...page.data, ...additionalTransactions];
+            const normalizedSearch = searchQuery.trim().toLowerCase();
+            const rows = [...page.data, ...additionalTransactions].filter(
+              (row) => {
+                if (!normalizedSearch) return true;
+                return [
+                  row.publicReference,
+                  row.description,
+                  row.merchantReference,
+                  row.currency,
+                  row.asset,
+                  row.network,
+                  row.amount,
+                  row.amountTambala !== undefined
+                    ? String(row.amountTambala)
+                    : null,
+                  statusConfig[row.status].label,
+                ].some(
+                  (value) =>
+                    typeof value === "string" &&
+                    value.toLowerCase().includes(normalizedSearch),
+                );
+              },
+            );
             return (
               <>
-                <div className="overflow-hidden rounded-xl border bg-card">
-                  <Table>
+                <div className="overflow-hidden border bg-card">
+                  <Table
+                    aria-label="Recent transactions"
+                    className="min-w-[44rem]"
+                  >
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead className={cn(tableHeadClassName, "px-4")}>
@@ -462,7 +492,9 @@ export function DashboardPage() {
                             colSpan={5}
                             className="h-24 px-4 text-center text-muted-foreground"
                           >
-                            No payments found.
+                            {searchQuery.trim()
+                              ? "No payments match your search."
+                              : "No payments found."}
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -492,7 +524,12 @@ export function DashboardPage() {
                                 </span>
                               </TableCell>
                               <TableCell className="px-0 py-3 font-medium tracking-tight">
-                                {row.publicReference}
+                                <DashboardLink
+                                  href={`/transactions/${encodeURIComponent(row.publicReference)}`}
+                                  className="text-primary underline-offset-4 hover:underline"
+                                >
+                                  {row.publicReference}
+                                </DashboardLink>
                               </TableCell>
                               <TableCell className="max-w-64 px-0 py-3">
                                 <div className="flex flex-col gap-1">
@@ -530,7 +567,7 @@ export function DashboardPage() {
                   <div className="flex justify-center">
                     <Button
                       variant="outline"
-                      className={outlineActionClassName}
+                      size="sm"
                       disabled={isLoadingMore}
                       onClick={handleLoadMore}
                     >

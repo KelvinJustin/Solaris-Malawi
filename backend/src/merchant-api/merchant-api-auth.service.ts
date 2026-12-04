@@ -31,6 +31,11 @@ export class MerchantApiAuthService {
 
   async authenticate(request: Request): Promise<AuthenticatedMerchantApi> {
     const headers = request.headers;
+    const authorization = this.header(headers.authorization);
+    if (authorization?.startsWith('Bearer ')) {
+      return this.authenticateBearer(authorization.slice('Bearer '.length).trim());
+    }
+
     const keyId = this.header(headers['x-solaris-key-id']);
     const timestampText = this.header(headers['x-solaris-timestamp']);
     const nonce = this.header(headers['x-solaris-nonce']);
@@ -163,6 +168,103 @@ export class MerchantApiAuthService {
     if (!reserved) {
       this.logger.warn({ keyId }, 'Merchant API authentication rejected: nonce already used.');
       throw new UnauthorizedException('Merchant API nonce has already been used.');
+    }
+
+    void this.database.merchantApiKey
+      .update({
+        where: { id: credential.id },
+        data: { lastUsedAt: new Date() },
+      })
+      .catch(() => undefined);
+
+    return {
+      merchantId: credential.merchantId,
+      apiKeyId: keyId,
+      apiKeyInternalId: credential.id,
+      environment: credential.environment,
+    };
+  }
+
+  private async authenticateBearer(
+    apiKey: string,
+  ): Promise<AuthenticatedMerchantApi> {
+    const separatorIndex = apiKey.indexOf('.');
+    if (separatorIndex <= 0) {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
+    }
+
+    const keyId = apiKey.slice(0, separatorIndex);
+    const secret = apiKey.slice(separatorIndex + 1);
+    if (
+      !/^sk_(test|live)_[a-f0-9]{24}$/.test(keyId) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(secret)
+    ) {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
+    }
+
+    const credential = await this.database.merchantApiKey.findUnique({
+      where: { keyId },
+      include: {
+        merchant: {
+          include: {
+            profile: { select: { accountStatus: true } },
+          },
+        },
+      },
+    });
+
+    if (
+      !credential ||
+      credential.status !== MerchantApiKeyStatus.ACTIVE ||
+      (credential.expiresAt && credential.expiresAt <= new Date()) ||
+      credential.merchant.deletedAt
+    ) {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
+    }
+    if (
+      credential.merchant.profile?.accountStatus === AccountStatus.SUSPENDED ||
+      credential.merchant.profile?.accountStatus === AccountStatus.REJECTED
+    ) {
+      throw new UnauthorizedException(
+        'Merchant API authentication is unavailable.',
+      );
+    }
+
+    const prefixEnvironment =
+      keyId.startsWith('sk_live_')
+        ? MerchantApiKeyEnvironment.LIVE
+        : MerchantApiKeyEnvironment.TEST;
+    if (credential.environment !== prefixEnvironment) {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
+    }
+    if (
+      credential.environment === MerchantApiKeyEnvironment.LIVE &&
+      credential.merchant.profile?.accountStatus !== AccountStatus.APPROVED
+    ) {
+      throw new UnauthorizedException(
+        'Live merchant API authentication is unavailable.',
+      );
+    }
+
+    let storedSecret: string;
+    try {
+      storedSecret = this.crypto.decrypt(
+        credential.secretCiphertext,
+        credential.secretIv,
+        credential.secretAuthTag,
+      );
+    } catch {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
+    }
+
+    if (
+      storedSecret !== secret ||
+      !this.crypto.verifyFingerprint(
+        credential.secretFingerprint,
+        this.crypto.fingerprint(apiKey),
+      )
+    ) {
+      throw new UnauthorizedException('Invalid merchant API authentication.');
     }
 
     void this.database.merchantApiKey

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound, Plus, ShieldCheck, X } from "lucide-react";
 import { ResourceBoundary } from "@/components/states";
-import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +35,7 @@ type MerchantApiKey = {
 
 type CreatedMerchantApiKey = Omit<MerchantApiKey, "status" | "lastUsedAt" | "revokedAt"> & {
   secret: string;
+  apiKey: string;
 };
 
 function formatDateTime(value: string | null) {
@@ -193,8 +193,8 @@ export function IntegrationsPage() {
             Developer API keys
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Create HMAC credentials for server-to-server requests. Send the key
-            ID in <code>X-Solaris-Key-Id</code> and keep its secret server-side.
+            Create HMAC credentials for server-to-server requests. Keep secrets
+            on your server and never include them in browser or mobile code.
           </p>
         </div>
         {!isCreateFormOpen && !createdKey ? (
@@ -205,34 +205,33 @@ export function IntegrationsPage() {
         ) : null}
       </header>
 
-      <ResourceBoundary
-        resource={profile}
-        errorTitle="Couldn't load account status"
-        loading={
-          <div
-            role="status"
-            className="rounded-xl border bg-card p-4 text-sm text-muted-foreground"
-          >
-            Checking account status…
+      <section className="border bg-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="font-semibold tracking-tight">
+              Checkout Sessions API
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Initialize a hosted checkout from your server, then redirect the
+              customer to the returned checkout URL.
+            </p>
           </div>
-        }
-      >
-        {(data) => (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-            <span className="text-sm font-medium">Merchant account</span>
-            <StatusPill status={data.accountStatus} />
-            {canCreateLive ? (
-              <span className="text-sm text-muted-foreground">
-                Live keys are available.
-              </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">
-                Live keys are available after your account is approved.
-              </span>
-            )}
-          </div>
-        )}
-      </ResourceBoundary>
+        </div>
+        <div className="mt-4 flex min-w-0 items-center gap-2">
+          <code className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-muted px-3 py-2 text-xs">
+            POST /v1/merchant-api/checkout/sessions
+          </code>
+          <CopyButton
+            value="POST /v1/merchant-api/checkout/sessions"
+            label="checkout sessions endpoint"
+          />
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Send <code>X-Solaris-Key-Id</code>,{" "}
+          <code>X-Solaris-Timestamp</code>, <code>X-Solaris-Nonce</code>, and{" "}
+          <code>X-Solaris-Signature</code> with each signed request.
+        </p>
+      </section>
 
       {actionError ? (
         <p
@@ -252,7 +251,7 @@ export function IntegrationsPage() {
       ) : null}
 
       {createdKey ? (
-        <section className="rounded-xl border border-primary/30 bg-card p-5 sm:p-6">
+        <section className="border border-primary/30 bg-card p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -285,8 +284,12 @@ export function IntegrationsPage() {
           </div>
           <div className="mt-5 grid gap-4">
             {[
+              {
+                field: "apiKey",
+                label: "Bearer API key",
+                value: createdKey.apiKey || `${createdKey.keyId}.${createdKey.secret}`,
+              },
               { field: "keyId", label: "Key ID", value: createdKey.keyId },
-              { field: "secret", label: "Secret", value: createdKey.secret },
             ].map((item) => (
               <div key={item.field} className="flex min-w-0 flex-col gap-2">
                 <span className="text-xs font-medium text-muted-foreground">
@@ -298,7 +301,11 @@ export function IntegrationsPage() {
                   </code>
                   <CopyButton
                     value={item.value}
-                    label={item.field === "secret" ? "API secret" : "API key ID"}
+                    label={
+                      item.field === "apiKey"
+                        ? "Bearer API key"
+                        : "API key ID"
+                    }
                   />
                 </div>
               </div>
@@ -310,7 +317,7 @@ export function IntegrationsPage() {
       {isCreateFormOpen ? (
         <form
           onSubmit={(event) => void createKey(event)}
-          className="rounded-xl border bg-card p-5 sm:p-6"
+          className="border bg-card p-5 sm:p-6"
         >
           <div className="mb-5">
             <h2 className="font-semibold tracking-tight">Create API key</h2>
@@ -379,7 +386,7 @@ export function IntegrationsPage() {
         </form>
       ) : null}
 
-      <section className="rounded-xl border bg-card">
+      <section className="border bg-card">
         <div className="flex flex-col gap-1 border-b p-5 sm:p-6">
           <h2 className="font-semibold tracking-tight">API credentials</h2>
           <p className="text-sm text-muted-foreground">

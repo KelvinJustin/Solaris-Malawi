@@ -3,7 +3,7 @@ import TallieDashboardDemo from "@/components/watermelon/tallie-dashboard/demo";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Solaris Malawi" }] }),
+  head: () => ({ meta: [{ title: "Dashboard | Solaris" }] }),
   component: Dashboard,
 });
 

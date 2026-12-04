@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   PaymentAttemptStatus,
@@ -659,44 +659,45 @@ export class TransactionsService {
   /**
    * Builds the public checkout URL for the hosted payment flow.
    *
-   * The base URL is validated to ensure that checkout links are only generated for
-   * a trusted HTTPS origin, which helps avoid open redirects or unsafe payment
-   * flows.
+   * FRONTEND_URL is the frontend origin (also used for CORS), not the versioned
+   * API origin. Local development may use HTTP on localhost; deployed origins
+   * must use HTTPS.
    */
   private buildCheckoutUrl(token: string): string {
-    const baseUrl = this.configService
-      .get<string>('CHECKOUT_BASE_URL')
-      ?.trim()
-      .replace(/\/+$/, '');
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL')
+      ?.trim();
 
-    if (!baseUrl) {
+    if (!frontendUrl) {
       throw new InternalServerErrorException(
-        'CHECKOUT_BASE_URL is not configured.',
+        'FRONTEND_URL is not configured.',
       );
     }
 
     try {
-      const parsedUrl = new URL(baseUrl);
+      const parsedUrl = new URL(frontendUrl);
+      const isLocalDevelopmentUrl =
+        parsedUrl.protocol === 'http:' &&
+        parsedUrl.hostname === 'localhost' &&
+        this.configService.get<string>('NODE_ENV') !== 'production';
 
       if (
-        parsedUrl.protocol !== 'https:' &&
-        parsedUrl.hostname !== 'localhost'
+        (parsedUrl.protocol !== 'https:' && !isLocalDevelopmentUrl) ||
+        parsedUrl.pathname !== '/' ||
+        parsedUrl.username ||
+        parsedUrl.password ||
+        parsedUrl.search ||
+        parsedUrl.hash
       ) {
-        throw new Error('HTTPS is required.');
-      }
-
-      if (parsedUrl.search || parsedUrl.hash) {
-        throw new Error(
-          'The checkout base URL must not contain a query string or hash.',
-        );
+        throw new Error('A valid frontend origin is required.');
       }
     } catch {
       throw new InternalServerErrorException(
-        'CHECKOUT_BASE_URL must be a valid HTTPS base URL.',
+        'FRONTEND_URL must be a valid HTTPS origin (HTTP localhost is allowed in development).',
       );
     }
 
-    return `${baseUrl}/checkout/${token}`;
+    return `${frontendUrl.replace(/\/+$/, '')}/checkout/${encodeURIComponent(token)}`;
   }
 
   /**
@@ -904,6 +905,7 @@ export class TransactionsService {
 
     // Resolve the adapter before claiming the session.
     const adapter = this.paymentProviderRegistry.get(provider);
+    const providerRequestReference = randomBytes(12).toString('hex');
 
     const attempt = await this.databaseService.$transaction(async (tx) => {
       // Claim the session first. Concurrent requests can claim it only once.
@@ -951,6 +953,7 @@ export class TransactionsService {
           attemptNumber: 1,
           provider,
           status: PaymentAttemptStatus.STARTED,
+          providerRequestReference,
         },
       });
     });
@@ -992,6 +995,8 @@ export class TransactionsService {
           amountTambala: mwkDetail!.amountTambala,
           currency: 'MWK',
           phoneNumber: phoneNumber!,
+          providerRequestReference,
+          description: transaction.description,
         });
 
     const status = await this.applyInitiationResult(
@@ -1003,11 +1008,13 @@ export class TransactionsService {
     const message =
       status === PaymentStatus.SUCCEEDED
         ? 'Payment completed successfully.'
-        : status === PaymentStatus.FAILED
-          ? 'Payment failed or the provider rejected the request.'
-          : status === PaymentStatus.PENDING_RECONCILIATION
-            ? 'Payment outcome is uncertain and requires reconciliation.'
-            : 'Payment request accepted. Awaiting customer completion.';
+        : status === PaymentStatus.REVERSED
+          ? 'The provider reversed this payment.'
+          : status === PaymentStatus.FAILED
+            ? 'Payment failed or the provider rejected the request.'
+            : status === PaymentStatus.PENDING_RECONCILIATION
+              ? 'Payment outcome is uncertain and requires reconciliation.'
+              : 'Payment request accepted. Awaiting customer completion.';
 
     const response: {
       reference: string;

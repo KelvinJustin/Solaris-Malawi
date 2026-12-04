@@ -35,30 +35,21 @@ export const navigationGroups: NavigationGroup[] = [
     label: "Main",
     items: [
       { name: "Dashboard", href: "/", icon: HomeIcon },
-      { name: "Activity", href: "/activity", icon: ClockIcon },
-      {
-        name: "Exception",
-        href: "/exception",
-        icon: WarningIcon,
-        badge: "3,154",
-      },
       { name: "Transactions", href: "/transactions", icon: FileIcon },
+      { name: "Payment links", href: "/payment-links", icon: LinkIcon },
     ],
   },
   {
-    label: "Workflow",
+    label: "Payments",
     items: [
-      { name: "Controls", href: "/controls", icon: ShieldCheckIcon },
-      { name: "Audit Runs", href: "/audit-runs", icon: PlayCircleIcon },
-      { name: "Reports", href: "/reports", icon: FolderIcon },
+      { name: "Payment methods", href: "/payment-methods", icon: FolderIcon },
     ],
   },
   {
     label: "System",
     items: [
       { name: "Integrations", href: "/integrations", icon: LinkIcon },
-      { name: "Team", href: "/team", icon: UsersIcon },
-      { name: "Settings", href: "/settings", icon: GearIcon },
+      { name: "Verification", href: "/verification", icon: ShieldCheckIcon },
     ],
   },
 ];
@@ -69,27 +60,6 @@ export const currentUser = {
   initials: "AM",
   avatar: `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent("Alex Morgan")}`,
 };
-
-export const notifications = [
-  {
-    id: "exception-spike",
-    title: "Exception volume spike",
-    description: "3,154 open exceptions need review this week.",
-    time: "2 min ago",
-  },
-  {
-    id: "audit-complete",
-    title: "Audit run completed",
-    description: "Controls audit finished with 12 flagged items.",
-    time: "1 hour ago",
-  },
-  {
-    id: "integration-sync",
-    title: "Integration synced",
-    description: "ERP connector finished its latest sync.",
-    time: "Yesterday",
-  },
-] as const;
 
 export type SourceKind = "oracle" | "sharepoint" | "concur" | "email";
 

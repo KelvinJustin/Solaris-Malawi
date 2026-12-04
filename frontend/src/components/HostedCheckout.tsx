@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import logo from "@/assets/logo.png";
+import paymentImage from "@/assets/payment-infrastructure.jpg";
 import { ApiError, NetworkError, api } from "@/lib/api";
 import "./HostedCheckout.css";
 
@@ -36,7 +37,13 @@ type PaymentInstructions = {
 
 type InitiationResponse = {
   reference: string;
-  status: "CREATED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "PENDING_RECONCILIATION";
+  status:
+    | "CREATED"
+    | "PROCESSING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "PENDING_RECONCILIATION"
+    | "REVERSED";
   provider: string;
   message: string;
   payment_instructions?: PaymentInstructions;
@@ -54,10 +61,38 @@ type PaymentState =
   | "crypto-pending"
   | "success"
   | "failed"
+  | "reversed"
   | "uncertain"
   | "unavailable";
 
+type MobileMoneyProvider = "AIRTEL_MONEY" | "TN_MPAMBA" | "TEST";
+
 const TEST_PROVIDER_AVAILABLE = import.meta.env.DEV;
+const mobileMoneyProviders: {
+  provider: MobileMoneyProvider;
+  name: string;
+  detail: string;
+}[] = [
+  {
+    provider: "AIRTEL_MONEY",
+    name: "Airtel Money",
+    detail: "Pay from your Airtel Money wallet",
+  },
+  {
+    provider: "TN_MPAMBA",
+    name: "TNM Mpamba",
+    detail: "Pay from your TNM Mpamba wallet",
+  },
+  ...(TEST_PROVIDER_AVAILABLE
+    ? [
+        {
+          provider: "TEST" as const,
+          name: "Test provider",
+          detail: "Development only",
+        },
+      ]
+    : []),
+];
 
 function formatMwk(amountTambala: number): string {
   return new Intl.NumberFormat("en-MW", {
@@ -85,6 +120,8 @@ export function HostedCheckout({ token }: { token: string }) {
   const [paymentState, setPaymentState] = useState<PaymentState>("idle");
   const [initiation, setInitiation] = useState<InitiationResponse | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [mobileProvider, setMobileProvider] =
+    useState<MobileMoneyProvider>("AIRTEL_MONEY");
   const [phoneRequired, setPhoneRequired] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -99,6 +136,7 @@ export function HostedCheckout({ token }: { token: string }) {
     setPaymentState("idle");
     setInitiation(null);
     setPhoneNumber("");
+    setMobileProvider("AIRTEL_MONEY");
     setPhoneRequired(false);
     setRequestError(null);
     setCopied(false);
@@ -130,7 +168,7 @@ export function HostedCheckout({ token }: { token: string }) {
     event?.preventDefault();
     if (!session || !session.canPay || session.status !== "CREATED") return;
 
-    const provider = "paymentType" in session ? "NOWPAYMENTS" : "TEST";
+    const provider = "paymentType" in session ? "NOWPAYMENTS" : mobileProvider;
     if (provider === "TEST" && !TEST_PROVIDER_AVAILABLE) return;
 
     setRequestError(null);
@@ -149,6 +187,8 @@ export function HostedCheckout({ token }: { token: string }) {
 
       if (result.status === "SUCCEEDED") {
         setPaymentState("success");
+      } else if (result.status === "REVERSED") {
+        setPaymentState("reversed");
       } else if (result.status === "FAILED") {
         setPaymentState("failed");
       } else if (result.status === "PENDING_RECONCILIATION") {
@@ -284,39 +324,68 @@ export function HostedCheckout({ token }: { token: string }) {
         ) : null}
 
         {canPay && paymentState === "idle" && !isCrypto ? (
-          TEST_PROVIDER_AVAILABLE ? (
-            <form className="hosted-checkout__pay-panel" onSubmit={(event) => void initiatePayment(event)}>
-              <p className="hosted-checkout__section-label">Mobile money test</p>
-              <p className="hosted-checkout__helper">
-                Development and integration testing only. Live Airtel Money and TNM Mpamba providers are not enabled.
+          <form
+            className="hosted-checkout__pay-panel"
+            onSubmit={(event) => void initiatePayment(event)}
+          >
+            <p className="hosted-checkout__section-label">Choose how to pay</p>
+            <p className="hosted-checkout__helper">
+              Select your mobile wallet. You’ll receive a payment prompt on your
+              phone to approve.
+            </p>
+            <fieldset className="hosted-checkout__provider-options">
+              <legend className="hosted-checkout__field-label">
+                Mobile money provider
+              </legend>
+              {mobileMoneyProviders.map((option) => (
+                <label
+                  key={option.provider}
+                  className={`hosted-checkout__provider-choice ${
+                    mobileProvider === option.provider
+                      ? "hosted-checkout__provider-choice--selected"
+                      : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="mobile-money-provider"
+                    value={option.provider}
+                    checked={mobileProvider === option.provider}
+                    onChange={() => setMobileProvider(option.provider)}
+                  />
+                  <span>
+                    <strong>{option.name}</strong>
+                    <small>{option.detail}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <label className="hosted-checkout__field">
+              <span>Mobile number</span>
+              <input
+                className="field"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phoneNumber}
+                onChange={(event) => setPhoneNumber(event.target.value)}
+                required={phoneRequired}
+                placeholder="+265 991 234 567"
+              />
+            </label>
+            <p className="hosted-checkout__helper">
+              If the merchant specified a number, the prompt goes there.
+              Otherwise, enter the number that should receive it.
+            </p>
+            {requestError ? (
+              <p className="hosted-checkout__error" role="alert">
+                {requestError}
               </p>
-              <label className="hosted-checkout__field">
-                <span>Mobile number</span>
-                <input
-                  className="field"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  value={phoneNumber}
-                  onChange={(event) => setPhoneNumber(event.target.value)}
-                  required={phoneRequired}
-                  placeholder="+265 991 234 567"
-                />
-              </label>
-              <p className="hosted-checkout__helper">
-                If the merchant saved a number, the prompt goes there. Otherwise, enter the number that should receive it.
-              </p>
-              {requestError ? <p className="hosted-checkout__error" role="alert">{requestError}</p> : null}
-              <button type="submit" className="btn-primary hosted-checkout__action">
-                Send payment prompt
-              </button>
-            </form>
-          ) : (
-            <div className="hosted-checkout__notice" role="status">
-              <h2>Mobile money is unavailable</h2>
-              <p>Live mobile-money payments are not enabled yet. Ask the merchant for another way to pay.</p>
-            </div>
-          )
+            ) : null}
+            <button type="submit" className="btn-primary hosted-checkout__action">
+              Send payment prompt
+            </button>
+          </form>
         ) : null}
 
         {paymentState === "submitting" ? (
@@ -366,7 +435,8 @@ export function HostedCheckout({ token }: { token: string }) {
             <h2>Check your phone</h2>
             <p>{initiation?.message || "Follow the payment prompt from your provider."}</p>
             <p className="hosted-checkout__pending-note">
-              The merchant will see the result after the provider confirms it. Do not start another payment from this link.
+              Check your wallet for the outcome. This page will not update
+              automatically; contact the merchant before trying again.
             </p>
           </div>
         ) : null}
@@ -385,6 +455,15 @@ export function HostedCheckout({ token }: { token: string }) {
             <h2>Payment could not be started</h2>
             <p>{initiation?.message || "The provider did not accept this payment request."}</p>
             <p className="hosted-checkout__pending-note">Ask the merchant for a new payment link before trying again.</p>
+          </div>
+        ) : null}
+
+        {paymentState === "reversed" ? (
+          <div className="hosted-checkout__result" role="alert">
+            <span className="hosted-checkout__result-mark hosted-checkout__result-mark--error" aria-hidden="true">!</span>
+            <h2>Payment was reversed</h2>
+            <p>{initiation?.message || "The provider reversed this payment."}</p>
+            <p className="hosted-checkout__pending-note">Contact the merchant if you need help with this payment.</p>
           </div>
         ) : null}
 
@@ -417,14 +496,22 @@ export function HostedCheckout({ token }: { token: string }) {
 function CheckoutFrame({ children }: { children: ReactNode }) {
   return (
     <main className="hosted-checkout">
-      <div className="hosted-checkout__frame">
-        <div className="hosted-checkout__brand">
-          <img src={logo} alt="Solaris" />
-          <span>Hosted checkout</span>
-        </div>
-        <div className="hosted-checkout__card">{children}</div>
-        <p className="hosted-checkout__support">Questions about this payment? Contact the merchant who sent this link.</p>
+      <div className="hosted-checkout__visual" aria-hidden="true">
+        <img src={paymentImage} alt="" />
       </div>
+      <section className="hosted-checkout__panel" aria-label="Checkout">
+        <div className="hosted-checkout__brand">
+          <div className="hosted-checkout__brand-identity">
+            <img src={logo} alt="" />
+            <span className="hosted-checkout__brand-name">Solaris</span>
+          </div>
+          <span className="hosted-checkout__brand-label">Hosted checkout</span>
+        </div>
+        <div className="hosted-checkout__content">{children}</div>
+        <p className="hosted-checkout__support">
+          Questions about this payment? Contact the merchant who sent this link.
+        </p>
+      </section>
     </main>
   );
 }

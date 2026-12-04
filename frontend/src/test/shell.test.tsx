@@ -26,11 +26,16 @@ describe("dashboard route", () => {
     const router = renderApp("/dashboard");
 
     expect(
-      await screen.findByRole("heading", { name: "Three-Way Match Audit" }),
+      await screen.findByRole("heading", { name: "Overview" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Create payment" }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Team" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Notifications" }),
+    ).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/dashboard");
     expect(await screen.findByText("No payments found.")).toBeInTheDocument();
     expect(calls.map((call) => call.key)).toEqual(

@@ -1,10 +1,7 @@
 import { useState } from "react";
 import {
   BookOpenIcon,
-  CreditCardIcon,
   LogOutIcon,
-  MessageCircleIcon,
-  SettingsIcon,
   UserIcon as LucideUserIcon,
 } from "lucide-react";
 import {
@@ -106,29 +103,15 @@ function HelpItem() {
         >
           <DropdownMenuLabel className="font-normal">
             <p className="text-sm font-medium text-foreground">Need help?</p>
-            <p>Guides, docs, and support for Tallie.</p>
+            <p>Manage Solaris API credentials and integration setup.</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem asChild>
-              <a
-                href="https://docs.tallie.com"
-                target="_blank"
-                rel="noreferrer"
-              >
+              <DashboardLink href="/integrations">
                 <BookOpenIcon />
-                Documentation
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a
-                href="https://tallie.com/support"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageCircleIcon />
-                Contact support
-              </a>
+                Developer API
+              </DashboardLink>
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -212,14 +195,6 @@ function ProfileItem() {
                 Account
               </DashboardLink>
             </DropdownMenuItem>
-            <DropdownMenuItem>
-              <SettingsIcon />
-              Settings
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <CreditCardIcon />
-              Billing
-            </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -266,10 +241,10 @@ function CollapseControl({
 
   return (
     <div className="relative size-11 shrink-0">
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center transition-all ease-linear group-hover:scale-75 group-hover:opacity-0">
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center transition-[transform,opacity] duration-150 ease-out group-hover:scale-75 group-hover:opacity-0">
         <img src={logo} alt="" className="size-6 object-contain" />
       </div>
-      <div className="pointer-events-none absolute inset-0 flex scale-75 items-center justify-center opacity-0 transition-all ease-linear group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100">
+      <div className="pointer-events-none absolute inset-0 flex scale-75 items-center justify-center opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100">
         <button
           type="button"
           onClick={onToggle}

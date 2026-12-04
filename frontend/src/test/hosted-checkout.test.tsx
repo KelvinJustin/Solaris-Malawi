@@ -99,13 +99,16 @@ describe("hosted checkout", () => {
       if (!request.phoneNumber) {
         return { status: 400, json: { message: "A customer phone number is required." } };
       }
-      expect(request).toEqual({ provider: "TEST", phoneNumber: "+265991234567" });
+      expect(request).toEqual({
+        provider: "AIRTEL_MONEY",
+        phoneNumber: "+265991234567",
+      });
       return {
         status: 201,
         json: {
           reference: "SOL-MWK-201",
           status: "PROCESSING",
-          provider: "TEST",
+          provider: "AIRTEL_MONEY",
           message: "Payment request accepted. Awaiting customer completion.",
         },
       };
@@ -120,6 +123,51 @@ describe("hosted checkout", () => {
     await user.type(screen.getByLabelText("Mobile number"), "+265991234567");
     await user.click(screen.getByRole("button", { name: "Send payment prompt" }));
     expect(await screen.findByRole("heading", { name: "Check your phone" })).toBeInTheDocument();
-    expect(screen.getByText(/Do not start another payment/)).toBeInTheDocument();
+    expect(screen.getByText(/page will not update automatically/)).toBeInTheDocument();
+  });
+
+  it("initiates a TNM Mpamba prompt with the TNM payment rail", async () => {
+    routes[ME] = unauth;
+    routes[checkoutGet] = () => ({
+      status: 200,
+      json: {
+        reference: "SOL-MWK-202",
+        status: "CREATED",
+        amountTambala: 5000,
+        currency: "MWK",
+        description: "Order 202",
+        canPay: true,
+      },
+    });
+    routes[checkoutPay] = (body) => {
+      expect(body).toEqual({
+        provider: "TN_MPAMBA",
+        phoneNumber: "+265881234567",
+      });
+      return {
+        status: 201,
+        json: {
+          reference: "SOL-MWK-202",
+          status: "PROCESSING",
+          provider: "TN_MPAMBA",
+          message: "Payment request accepted. Awaiting customer completion.",
+        },
+      };
+    };
+
+    const user = userEvent.setup();
+    renderApp("/checkout/example-token");
+    await user.click(
+      await screen.findByRole("radio", { name: /TNM Mpamba/ }),
+    );
+    await user.type(
+      screen.getByLabelText("Mobile number"),
+      "+265881234567",
+    );
+    await user.click(screen.getByRole("button", { name: "Send payment prompt" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Check your phone" }),
+    ).toBeInTheDocument();
   });
 });

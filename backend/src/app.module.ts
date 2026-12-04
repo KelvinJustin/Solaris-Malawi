@@ -17,13 +17,14 @@ import { ProviderCallbacksModule } from './provider-callbacks/provider-callbacks
 import { StorageModule } from './storage/storage.module.js';
 import { SettlementsModule } from './settlements/settlements.module.js';
 import nowpaymentsConfig from './config/nowpayments.config.js';
+import onekhusaConfig from './config/onekhusa.config.js';
 import { MerchantApiModule } from './merchant-api/merchant-api.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [nowpaymentsConfig],
+      load: [nowpaymentsConfig, onekhusaConfig],
     }),
     LoggerModule.forRootAsync({
       imports: [ConfigModule],

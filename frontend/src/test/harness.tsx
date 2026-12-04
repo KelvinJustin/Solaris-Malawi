@@ -110,7 +110,12 @@ export function installFakeApi() {
         calls.push({ key, init });
         const h = routes[key];
         if (!h) throw new Error(`Unhandled request ${key}`);
-        const r = h(init?.body ? JSON.parse(String(init.body)) : undefined);
+        const contentType = new Headers(init?.headers).get("Content-Type");
+        const body =
+          init?.body && contentType?.includes("application/json")
+            ? JSON.parse(String(init.body))
+            : init?.body;
+        const r = h(body);
         if (r === "network-error") throw new TypeError("Failed to fetch");
         return new Response(JSON.stringify(r.json ?? null), { status: r.status });
       }),

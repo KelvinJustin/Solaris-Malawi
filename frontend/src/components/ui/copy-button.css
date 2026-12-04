@@ -18,7 +18,6 @@
   --uiverse-tooltip-padding-x: 7px;
   --uiverse-tooltip-padding-y: 7px;
   --uiverse-tooltip-offset: 8px;
-  --uiverse-tooltip-transition-duration: 180ms;
 
   position: relative;
   box-sizing: border-box;
@@ -52,7 +51,6 @@
   z-index: 1;
   visibility: hidden;
   padding: var(--uiverse-tooltip-padding-y) var(--uiverse-tooltip-padding-x);
-  transform: translateX(-50%);
   border-radius: var(--uiverse-tooltip-radius);
   background: var(--uiverse-tooltip-bg);
   color: var(--uiverse-tooltip-text-color);
@@ -61,11 +59,14 @@
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity var(--uiverse-tooltip-transition-duration)
-      cubic-bezier(0.68, -0.55, 0.265, 1.55),
-    top var(--uiverse-tooltip-transition-duration)
-      cubic-bezier(0.68, -0.55, 0.265, 1.55),
-    visibility var(--uiverse-tooltip-transition-duration);
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 150ms linear;
+  transform: translate(
+      -50%,
+      calc(-100% - var(--uiverse-tooltip-offset))
+    )
+    translateY(3px);
 }
 
 .uiverse-copy-tooltip::before {
@@ -94,21 +95,16 @@
 
 .uiverse-copy-checkmark {
   display: block;
-  animation: uiverse-copy-check-elastic 520ms
-    cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: uiverse-copy-check-in 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-@keyframes uiverse-copy-check-elastic {
-  0% {
-    transform: translate(-50%, -50%) scale(0.35);
-  }
-  58% {
-    transform: translate(-50%, -50%) scale(1.25);
-  }
-  78% {
+@keyframes uiverse-copy-check-in {
+  from {
+    opacity: 0;
     transform: translate(-50%, -50%) scale(0.92);
   }
-  100% {
+  to {
+    opacity: 1;
     transform: translate(-50%, -50%) scale(1);
   }
 }
@@ -123,9 +119,13 @@
 
 .uiverse-copy-button:hover .uiverse-copy-tooltip,
 .uiverse-copy-button:focus-visible .uiverse-copy-tooltip {
-  top: calc((100% + var(--uiverse-tooltip-offset)) * -1);
   visibility: visible;
   opacity: 1;
+  transform: translate(
+      -50%,
+      calc(-100% - var(--uiverse-tooltip-offset))
+    )
+    translateY(0);
 }
 
 .uiverse-copy-button:hover,
@@ -146,5 +146,9 @@
 @media (prefers-reduced-motion: reduce) {
   .uiverse-copy-checkmark {
     animation: none;
+  }
+
+  .uiverse-copy-tooltip {
+    transition: none;
   }
 }

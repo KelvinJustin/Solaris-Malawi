@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, Link2, Plus } from "lucide-react";
+import { Banknote, CheckCircle2, Coins, Link2, Plus } from "lucide-react";
 
 import { ResourceBoundary } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatAmountFromMinorUnits } from "@/lib/merchant-transactions";
 import type { MerchantProfile } from "@/lib/profile";
 import { useResource } from "@/lib/use-resource";
 
@@ -28,7 +29,15 @@ type PaymentOptionsResponse = {
   crypto: CryptoPaymentOption[];
 };
 
-type CreatePaymentResponse = {
+type MwkCreatePaymentResponse = {
+  publicReference: string;
+  amountTambala: number;
+  currency: "MWK";
+  checkout_url: string | null;
+  expires_at: string | null;
+};
+
+type CryptoCreatePaymentResponse = {
   publicReference: string;
   amount: string;
   asset: string;
@@ -37,16 +46,49 @@ type CreatePaymentResponse = {
   expires_at: string | null;
 };
 
-type CreatedPayment = Omit<CreatePaymentResponse, "checkout_url"> & {
-  checkout_url: string;
-};
+type CreatePaymentResponse =
+  | MwkCreatePaymentResponse
+  | CryptoCreatePaymentResponse;
+
+type CreatedPayment = CreatePaymentResponse & { checkout_url: string };
+type PaymentType = "MWK" | "CRYPTO";
+type CreateTransactionRequest =
+  | {
+      paymentType: "MWK";
+      amountTambala: number;
+      customerPhone?: string;
+      description?: string;
+      merchantReference?: string;
+    }
+  | {
+      paymentType: "CRYPTO";
+      provider: "NOWPAYMENTS";
+      asset: string;
+      network: string | null;
+      amount: string;
+      description?: string;
+      merchantReference?: string;
+    };
 
 type CreatePaymentDialogProps = {
   onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
+  onCreated?: () => void;
 };
 
 const AMOUNT_PATTERN = /^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/;
+const MWK_AMOUNT_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
+
+function parseMwkAmount(amount: string): number | undefined {
+  if (!MWK_AMOUNT_PATTERN.test(amount)) return undefined;
+  const [whole, fraction = ""] = amount.split(".");
+  const tambala = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  if (tambala <= 0n || tambala > 2_147_483_647n) return undefined;
+  return Number(tambala);
+}
+
+function formatMwkAmount(amountTambala: number) {
+  return formatAmountFromMinorUnits(amountTambala, "MWK");
+}
 
 function formatExpiry(value: string | null) {
   if (!value) return "No expiry information provided";
@@ -65,8 +107,10 @@ export function CreatePaymentDialog({
     api<PaymentOptionsResponse>("/transactions/payment-options"),
   );
   const profile = useResource(() => api<MerchantProfile>("/merchants/profile"));
+  const [paymentType, setPaymentType] = useState<PaymentType>("MWK");
   const [currency, setCurrency] = useState("");
   const [amount, setAmount] = useState("");
+  const [merchantPhone, setMerchantPhone] = useState("");
   const [description, setDescription] = useState("");
   const [merchantReference, setMerchantReference] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,15 +128,10 @@ export function CreatePaymentDialog({
 
   async function createPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      isSubmitting ||
-      paymentOptions.status !== "success" ||
-      profile.status !== "success"
-    ) {
+    if (isSubmitting || profile.status !== "success") {
       return;
     }
 
-    const availableOptions = paymentOptions.data.crypto;
     const merchantProfile = profile.data;
 
     if (merchantProfile.accountStatus !== "APPROVED") {
@@ -100,17 +139,45 @@ export function CreatePaymentDialog({
       return;
     }
 
-    const selectedOption =
-      availableOptions.find((option) => option.currency === currency) ??
-      availableOptions[0];
-    if (!selectedOption) {
-      setFormError("No crypto payment options are currently available.");
-      return;
-    }
-
-    if (!AMOUNT_PATTERN.test(amount) || !/[1-9]/.test(amount)) {
-      setFormError("Enter a positive amount with up to 18 decimal places.");
-      return;
+    let requestBody: CreateTransactionRequest;
+    if (paymentType === "CRYPTO") {
+      if (paymentOptions.status !== "success") return;
+      const selectedOption =
+        paymentOptions.data.crypto.find(
+          (option) => option.currency === currency,
+        ) ?? paymentOptions.data.crypto[0];
+      if (!selectedOption) {
+        setFormError("No crypto payment options are currently available.");
+        return;
+      }
+      if (!AMOUNT_PATTERN.test(amount) || !/[1-9]/.test(amount)) {
+        setFormError("Enter a positive amount with up to 18 decimal places.");
+        return;
+      }
+      requestBody = {
+        paymentType: "CRYPTO",
+        provider: "NOWPAYMENTS",
+        asset: selectedOption.asset,
+        network: selectedOption.network,
+        amount,
+        description: description.trim() || undefined,
+        merchantReference: merchantReference.trim() || undefined,
+      };
+    } else {
+      const amountTambala = parseMwkAmount(amount);
+      if (amountTambala === undefined) {
+        setFormError(
+          "Enter a positive MWK amount with up to 2 decimal places.",
+        );
+        return;
+      }
+      requestBody = {
+        paymentType: "MWK",
+        amountTambala,
+        customerPhone: merchantPhone.trim() || undefined,
+        description: description.trim() || undefined,
+        merchantReference: merchantReference.trim() || undefined,
+      };
     }
 
     const key = idempotencyKey.current ?? crypto.randomUUID();
@@ -122,19 +189,11 @@ export function CreatePaymentDialog({
       const payment = await api<CreatePaymentResponse>("/transactions", {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        body: {
-          paymentType: "CRYPTO",
-          provider: "NOWPAYMENTS",
-          asset: selectedOption.asset,
-          network: selectedOption.network,
-          amount,
-          description: description.trim() || undefined,
-          merchantReference: merchantReference.trim() || undefined,
-        },
+        body: requestBody,
       });
       idempotencyKey.current = null;
       if (!payment.checkout_url) {
-        onCreated();
+        onCreated?.();
         setFormError(
           "This payment was already created, but its checkout link has expired. Submit again to create a fresh payment link.",
         );
@@ -144,7 +203,7 @@ export function CreatePaymentDialog({
         ...payment,
         checkout_url: payment.checkout_url,
       });
-      onCreated();
+      onCreated?.();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         expireSession();
@@ -163,6 +222,7 @@ export function CreatePaymentDialog({
   function startAnotherPayment() {
     setCreatedPayment(null);
     setAmount("");
+    setMerchantPhone("");
     setDescription("");
     setMerchantReference("");
     setFormError(null);
@@ -177,6 +237,7 @@ export function CreatePaymentDialog({
       }}
     >
       <DialogContent
+        className="tallie-dashboard payment-link-dialog"
         showCloseButton={!isSubmitting}
         aria-describedby="create-payment-description"
       >
@@ -187,7 +248,7 @@ export function CreatePaymentDialog({
           <DialogDescription id="create-payment-description">
             {createdPayment
               ? "Share this secure checkout link with your customer."
-              : "Create a hosted checkout link for a crypto payment."}
+              : "Create a hosted checkout link for mobile money or crypto."}
           </DialogDescription>
         </DialogHeader>
 
@@ -198,8 +259,9 @@ export function CreatePaymentDialog({
               <div className="min-w-0">
                 <p className="font-medium">Ready to share</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {createdPayment.amount} {createdPayment.asset}
-                  {createdPayment.network ? ` · ${createdPayment.network}` : ""}
+                  {"amountTambala" in createdPayment
+                    ? formatMwkAmount(createdPayment.amountTambala)
+                    : `${createdPayment.amount} ${createdPayment.asset}${createdPayment.network ? ` · ${createdPayment.network}` : ""}`}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Reference{" "}
@@ -220,7 +282,7 @@ export function CreatePaymentDialog({
                   aria-label="Created payment link"
                   readOnly
                   value={createdPayment.checkout_url}
-                  className="min-w-0 flex-1"
+                  className="min-w-0 flex-1 bg-white focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
                   onFocus={(event) => event.currentTarget.select()}
                 />
                 <CopyButton value={createdPayment.checkout_url} label="payment link" />
@@ -243,82 +305,136 @@ export function CreatePaymentDialog({
           </section>
         ) : (
           <ResourceBoundary
-            resource={paymentOptions}
-            errorTitle="Couldn't load crypto payment options"
+            resource={profile}
+            errorTitle="Couldn't check merchant account status"
             loading={
-              <div role="status" className="py-8 text-center text-sm text-muted-foreground">
-                Loading supported crypto…
+              <div
+                role="status"
+                className="py-8 text-center text-sm text-muted-foreground"
+              >
+                Checking account status…
               </div>
             }
           >
-            {(options) => (
-              <ResourceBoundary
-                resource={profile}
-                errorTitle="Couldn't check merchant account status"
-                loading={
-                  <div
-                    role="status"
-                    className="py-8 text-center text-sm text-muted-foreground"
-                  >
-                    Checking account status…
-                  </div>
-                }
-              >
-                {(merchantProfile) => {
-                  const approved =
-                    merchantProfile.accountStatus === "APPROVED";
-                  const selectedOption =
-                    options.crypto.find(
+            {(merchantProfile) => {
+              const approved = merchantProfile.accountStatus === "APPROVED";
+              const selectedOption =
+                paymentOptions.status === "success"
+                  ? paymentOptions.data.crypto.find(
                       (option) => option.currency === currency,
-                    ) ?? options.crypto[0];
+                    ) ?? paymentOptions.data.crypto[0]
+                  : undefined;
 
-                  return (
-                    <form
-                      onSubmit={(event) => void createPayment(event)}
-                      className="flex min-w-0 flex-col gap-4"
+              return (
+                <form
+                  onSubmit={(event) => void createPayment(event)}
+                  className="flex min-w-0 flex-col gap-4"
+                >
+                  <fieldset className="grid gap-2">
+                    <legend className="mb-1.5 text-sm font-medium">
+                      Payment type
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        {
+                          value: "MWK",
+                          label: "Mobile money",
+                          detail: "Airtel Money · TNM Mpamba",
+                          Icon: Banknote,
+                        },
+                        {
+                          value: "CRYPTO",
+                          label: "Cryptocurrency",
+                          detail: "USDT, BTC and more",
+                          Icon: Coins,
+                        },
+                      ] as const).map(({ value, label, detail, Icon }) => (
+                        <label
+                          key={value}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-(--status-processing) focus-within:ring-offset-2 focus-within:ring-offset-background ${
+                            paymentType === value
+                              ? "border-(--status-processing) bg-card"
+                              : "border-border bg-card hover:bg-muted/60 dark:border-white/15 dark:bg-white/5"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="payment-type"
+                            value={value}
+                            checked={paymentType === value}
+                            onChange={() => {
+                              setPaymentType(value);
+                              setFormError(null);
+                              idempotencyKey.current = null;
+                            }}
+                            disabled={isSubmitting}
+                            className="sr-only"
+                          />
+                          <Icon className="mt-0.5 size-4 shrink-0 text-primary" />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium">
+                              {label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {detail}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {!approved ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning"
                     >
-                      <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm">
-                        <span className="font-medium">Crypto only</span>
-                        <span className="text-muted-foreground">
-                          {" "}· Mobile money and bank payment adapters are not available yet.
-                        </span>
-                      </div>
+                      Your merchant account must be approved before you can
+                      create payment links.
+                    </p>
+                  ) : null}
 
-                      {!approved ? (
-                        <p
-                          role="alert"
-                          className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning"
-                        >
-                          Your merchant account must be approved before you can
-                          create payment links.
-                        </p>
-                      ) : null}
+                  {formError ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+                    >
+                      {formError}
+                    </p>
+                  ) : null}
 
-                      {formError ? (
+                  {paymentType === "CRYPTO" ? (
+                    <ResourceBoundary
+                      resource={paymentOptions}
+                      errorTitle="Couldn't load crypto payment options"
+                      loading={
                         <p
-                          role="alert"
-                          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+                          role="status"
+                          className="py-4 text-center text-sm text-muted-foreground"
                         >
-                          {formError}
+                          Loading supported crypto…
                         </p>
-                      ) : null}
-
-                      {options.crypto.length === 0 ? (
-                        <p
-                          role="alert"
-                          className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning"
-                        >
-                          No crypto payment options are currently available.
-                        </p>
-                      ) : (
-                        <>
+                      }
+                    >
+                      {(options) =>
+                        options.crypto.length === 0 ? (
+                          <p
+                            role="alert"
+                            className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning"
+                          >
+                            No crypto payment options are currently available.
+                          </p>
+                        ) : (
                           <label className="flex flex-col gap-1.5 text-sm font-medium">
                             Asset and network
                             <select
-                              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
                               value={selectedOption?.currency ?? ""}
                               onChange={(event) =>
-                                changeField(setCurrency, event.currentTarget.value)
+                                changeField(
+                                  setCurrency,
+                                  event.currentTarget.value,
+                                )
                               }
                               disabled={isSubmitting}
                             >
@@ -335,88 +451,124 @@ export function CreatePaymentDialog({
                               ))}
                             </select>
                           </label>
+                        )
+                      }
+                    </ResourceBoundary>
+                  ) : null}
 
-                          <label className="flex flex-col gap-1.5 text-sm font-medium">
-                            Amount
-                            <Input
-                              type="text"
-                              inputMode="decimal"
-                              required
-                              maxLength={37}
-                              placeholder="e.g. 25.50"
-                              value={amount}
-                              onChange={(event) =>
-                                changeField(setAmount, event.currentTarget.value)
-                              }
-                              disabled={isSubmitting}
-                            />
-                            <span className="text-xs font-normal text-muted-foreground">
-                              Enter the amount in {selectedOption?.asset ?? "the selected asset"}.
-                            </span>
-                          </label>
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Amount
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      maxLength={paymentType === "MWK" ? 11 : 37}
+                      placeholder={
+                        paymentType === "MWK" ? "e.g. 25000.00" : "e.g. 25.50"
+                      }
+                      value={amount}
+                      onChange={(event) =>
+                        changeField(setAmount, event.currentTarget.value)
+                      }
+                      disabled={isSubmitting}
+                      className="bg-white focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
+                    />
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {paymentType === "MWK"
+                        ? "Enter the amount in MWK. 100 tambala = MWK 1.00."
+                        : `Enter the amount in ${selectedOption?.asset ?? "the selected asset"}.`}
+                    </span>
+                  </label>
 
-                          <label className="flex flex-col gap-1.5 text-sm font-medium">
-                            Description <span className="font-normal text-muted-foreground">(optional)</span>
-                            <Input
-                              maxLength={255}
-                              placeholder="What is this payment for?"
-                              value={description}
-                              onChange={(event) =>
-                                changeField(
-                                  setDescription,
-                                  event.currentTarget.value,
-                                )
-                              }
-                              disabled={isSubmitting}
-                            />
-                          </label>
+                  {paymentType === "MWK" ? (
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                      Customer mobile number{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                      <Input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        placeholder="+265 991 234 567"
+                        value={merchantPhone}
+                        onChange={(event) =>
+                          changeField(setMerchantPhone, event.currentTarget.value)
+                        }
+                        disabled={isSubmitting}
+                        className="bg-white focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
+                      />
+                      <span className="text-xs font-normal text-muted-foreground">
+                        If provided, the payment prompt will be sent to this number.
+                      </span>
+                    </label>
+                  ) : null}
 
-                          <label className="flex flex-col gap-1.5 text-sm font-medium">
-                            Your reference <span className="font-normal text-muted-foreground">(optional)</span>
-                            <Input
-                              maxLength={100}
-                              placeholder="Order or invoice number"
-                              value={merchantReference}
-                              onChange={(event) =>
-                                changeField(
-                                  setMerchantReference,
-                                  event.currentTarget.value,
-                                )
-                              }
-                              disabled={isSubmitting}
-                            />
-                          </label>
-                        </>
-                      )}
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Description{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                    <Input
+                      maxLength={255}
+                      placeholder="What is this payment for?"
+                      value={description}
+                      onChange={(event) =>
+                        changeField(setDescription, event.currentTarget.value)
+                      }
+                      disabled={isSubmitting}
+                      className="bg-white focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
+                    />
+                  </label>
 
-                      <DialogFooter className="mt-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isSubmitting}
-                          onClick={() => onOpenChange(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={
-                            isSubmitting ||
-                            !approved ||
-                            options.crypto.length === 0
-                          }
-                        >
-                          <Link2 />
-                          {isSubmitting ? "Creating link…" : "Create link"}
-                        </Button>
-                      </DialogFooter>
-                    </form>
-                  );
-                }}
-              </ResourceBoundary>
-            )}
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Your reference{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                    <Input
+                      maxLength={100}
+                      placeholder="Order or invoice number"
+                      value={merchantReference}
+                      onChange={(event) =>
+                        changeField(
+                          setMerchantReference,
+                          event.currentTarget.value,
+                        )
+                      }
+                      disabled={isSubmitting}
+                      className="bg-white focus-visible:ring-accent-foreground dark:border-white/25 dark:bg-white/5"
+                    />
+                  </label>
+
+                  <DialogFooter className="mt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={() => onOpenChange(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={
+                        isSubmitting ||
+                        !approved ||
+                        (paymentType === "CRYPTO" &&
+                          (paymentOptions.status !== "success" ||
+                            paymentOptions.data.crypto.length === 0))
+                      }
+                    >
+                      <Link2 />
+                      {isSubmitting ? "Creating link…" : "Create link"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              );
+            }}
           </ResourceBoundary>
         )}
       </DialogContent>

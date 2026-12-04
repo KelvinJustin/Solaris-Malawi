@@ -11,6 +11,8 @@ import {
 type DashboardNavigation = {
   pathname: string;
   navigate: (pathname: string) => void;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
 };
 
 const DashboardNavigationContext = createContext<DashboardNavigation | null>(
@@ -23,9 +25,15 @@ export function DashboardNavigationProvider({
   children: ReactNode;
 }) {
   const [pathname, setPathname] = useState("/");
+  const [searchQuery, setSearchQuery] = useState("");
   const value = useMemo(
-    () => ({ pathname, navigate: setPathname }),
-    [pathname],
+    () => ({
+      pathname,
+      navigate: setPathname,
+      searchQuery,
+      setSearchQuery,
+    }),
+    [pathname, searchQuery],
   );
 
   return (

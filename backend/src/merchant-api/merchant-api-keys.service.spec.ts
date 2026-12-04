@@ -51,6 +51,7 @@ describe('MerchantApiKeysService', () => {
     );
 
     expect(result.secret).toBe('one-time-secret');
+    expect(result.apiKey).toMatch(/^sk_live_[a-f0-9]{24}\.one-time-secret$/);
     expect(db.merchantApiKey.create).toHaveBeenCalledOnce();
   });
 

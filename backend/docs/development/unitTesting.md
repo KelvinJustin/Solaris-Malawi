@@ -4,7 +4,7 @@
 
 This document describes how the backend test suite is structured, what is being validated, and which edge cases are intentionally covered. It is meant to be the operational reference for backend developers working in this repository, not a placeholder README.
 
-The backend uses Vitest with NestJS testing utilities. The unit suite validates application behavior under mocked dependencies rather than contacting live providers or SMTP. Redis is not currently used by backend source. A separate PostgreSQL integration suite exercises database-backed ledger, settlement, and NOWPayments behavior against a dedicated local test database.
+The backend uses Vitest with NestJS testing utilities. The unit suite validates application behavior under mocked dependencies rather than contacting live providers or SMTP. Redis nonce reservation is part of legacy HMAC merchant API authentication and is mocked in unit tests. A separate PostgreSQL integration suite exercises database-backed ledger, settlement, and NOWPayments behavior against a dedicated local test database.
 
 ---
 
@@ -114,6 +114,16 @@ Covers controller delegation and request payload plumbing for merchant endpoints
 #### `src/merchants/document-requirements.spec.ts`
 Validates the document requirement logic used to determine whether a merchant profile is complete enough to submit or proceed.
 
+### Merchant server API
+
+The specs under `src/merchant-api/` cover:
+
+- credential generation, encryption, one-time API-key response, and metadata-only reads
+- Bearer and legacy HMAC authentication, invalid signatures, and nonce replay rejection
+- controller response shapes for MWK and crypto payment-intent creation
+
+These tests mock persistence, Redis, and provider-independent transaction services. They do not prove external provider reachability or TEST/LIVE isolation.
+
 ### Payment and checkout
 
 #### `src/transactions/transactions.service.spec.ts`
@@ -143,6 +153,8 @@ This is the security-critical callback suite. It covers:
 - malformed amount values that cannot be represented in tambala
 - mismatch between stored transaction/provider metadata and callback data
 - provider state transitions and payment transaction finalization logic
+- OneKhusa event-specific HMAC-SHA512 verification and raw-body integrity
+- OneKhusa source-reference/connector/amount correlation, pending reconciliation for failed events without a reference, and reversal ledger posting
 
 ### NOWPayments
 
@@ -155,6 +167,21 @@ The NOWPayments tests are under `src/payment-providers/adapters/nowpayments/`. T
 - webhook state transitions, duplicate/finalized events, and crypto ledger posting
 
 These are mocked unit tests. They do not contact NOWPayments or prove a live sandbox transaction or public IPN delivery.
+
+### OneKhusa API client
+
+`src/payment-providers/adapters/onekhusa/onekhusa-api.client.spec.ts` verifies
+token acquisition and caching, Direct Push request construction, token refresh
+near expiry, source-reference validation, and response validation using mocked
+HTTP calls. `onekhusa-payment-provider.adapter.spec.ts` verifies existing rail
+mapping, connector selection, MWK/MSISDN formatting, and initiation outcomes.
+These mocked tests do not establish live sandbox delivery. OneKhusa webhook
+unit tests live in
+`src/payment-providers/adapters/onekhusa/onekhusa-webhook.util.spec.ts`,
+`src/provider-callbacks/provider-callbacks.controller.spec.ts`, and
+`src/provider-callbacks/provider-callbacks.service.spec.ts`; they cover
+signature checks, event forwarding, lifecycle updates, and compensating
+postings.
 
 The PostgreSQL integration suite also includes `src/provider-callbacks/provider-callbacks.postgres-spec.ts` to exercise duplicate finished IPNs, crypto-fee posting, and rollback when crypto ledger posting fails. It runs with the other ledger and settlement integration specs:
 
@@ -260,7 +287,7 @@ This is not a full end-to-end application test suite. The dedicated PostgreSQL s
 - real external payment provider networking
 - live NOWPayments sandbox transactions or inbound public IPN reachability
 - whether an FX source's upstream publication timestamp meets business freshness requirements
-- Redis-backed application workflows (the current backend source does not use Redis)
+- Redis server availability or integration-level nonce reservation behavior
 - UI flows
 
 The goal is to provide strong contract-level validation of the backend’s business logic and edge cases while keeping tests deterministic and fast.

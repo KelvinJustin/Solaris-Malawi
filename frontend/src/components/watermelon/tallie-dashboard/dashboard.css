@@ -78,6 +78,10 @@ body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"] {
   color: var(--foreground);
 }
 
+.tallie-dashboard.payment-link-dialog {
+  background-color: var(--background);
+}
+
 .tallie-dashboard .dashboard-sidebar {
   border-right: 1px solid oklch(0.84 0.015 85);
 }

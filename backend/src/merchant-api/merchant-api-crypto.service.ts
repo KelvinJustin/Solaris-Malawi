@@ -46,6 +46,19 @@ export class MerchantApiCryptoService {
     return createHash('sha256').update(secret).digest('hex');
   }
 
+  verifyFingerprint(expectedHex: string, receivedHex: string): boolean {
+    try {
+      const expected = Buffer.from(expectedHex, 'hex');
+      const received = Buffer.from(receivedHex, 'hex');
+      return (
+        expected.length === received.length &&
+        timingSafeEqual(expected, received)
+      );
+    } catch {
+      return false;
+    }
+  }
+
   encrypt(secret: string): {
     ciphertext: string;
     iv: string;

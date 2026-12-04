@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { HostedCheckout } from "@/components/HostedCheckout";
 
 export const Route = createFileRoute("/checkout/$token")({
-  head: () => ({ meta: [{ title: "Checkout — Solaris Malawi" }] }),
+  head: () => ({ meta: [{ title: "Checkout | Solaris" }] }),
   component: CheckoutRoute,
 });
 

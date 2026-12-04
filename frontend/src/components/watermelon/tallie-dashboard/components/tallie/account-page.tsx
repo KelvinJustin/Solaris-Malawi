@@ -4,7 +4,7 @@ import {
   type HTMLInputTypeAttribute,
   type ReactNode,
 } from "react";
-import { FileText, Pencil, Save, X } from "lucide-react";
+import { Pencil, Save, X } from "lucide-react";
 import { ResourceBoundary } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,13 +93,6 @@ function displayValue(value: string | null | undefined) {
   return value?.trim() || "Not provided";
 }
 
-function humanize(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 function AccountSection({
   title,
   description,
@@ -110,7 +103,7 @@ function AccountSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-5 sm:p-6">
+    <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
       <header className="mb-5 border-b pb-3">
         <h2 className="font-semibold tracking-tight">{title}</h2>
         {description ? (
@@ -315,7 +308,7 @@ export function AccountPage() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-xl border bg-card p-6 text-sm text-muted-foreground"
+            className="py-6 text-sm text-muted-foreground"
           >
             Loading account details…
           </div>
@@ -560,44 +553,39 @@ export function AccountPage() {
               </div>
 
               <AccountSection
-                title="Verification documents"
-                description="Current documents attached to your merchant profile."
+                title="Checkout branding"
+                description="Business logo saved to your profile."
               >
-                {documents.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No documents have been uploaded.
-                  </p>
+                {data.logoUrl ? (
+                  <img
+                    src={data.logoUrl}
+                    alt={`${data.businessName?.trim() || "Business"} logo`}
+                    className="max-h-16 max-w-48 object-contain object-left"
+                  />
                 ) : (
-                  <ul className="divide-y">
-                    {documents.map((document) => (
-                      <li
-                        key={document.id}
-                        className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <FileText className="size-4 shrink-0 text-muted-foreground" />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">
-                              {humanize(document.type)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Uploaded{" "}
-                              {formatDate(document.uploadedAt) ?? "date unavailable"}
-                            </p>
-                            {document.rejectionNote ? (
-                              <p className="mt-1 text-xs text-destructive">
-                                {document.rejectionNote}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-                        <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-                          {humanize(document.status)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="text-sm text-muted-foreground">
+                    No business logo has been added.
+                  </p>
                 )}
+              </AccountSection>
+
+              <AccountSection
+                title="Verification documents"
+                description="Review document requirements and submission status."
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    {documents.length === 0
+                      ? "No current documents uploaded."
+                      : `${documents.length} current document${documents.length === 1 ? "" : "s"} uploaded.`}
+                  </p>
+                  <DashboardLink
+                    href="/verification"
+                    className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Manage verification
+                  </DashboardLink>
+                </div>
               </AccountSection>
 
               {!editable ? (

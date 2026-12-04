@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  CreditCardIcon,
   LogOutIcon,
-  SettingsIcon,
   UserIcon as LucideUserIcon,
 } from "lucide-react";
 import {
-  BellIcon,
   CaretDownIcon,
   CloseIcon,
   CommandIcon,
@@ -29,12 +26,11 @@ import {
 } from "@/components/ui/input-group";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
-import { notifications } from "../../data";
-import { DashboardLink } from "./navigation";
+import { DashboardLink, useDashboardNavigation } from "./navigation";
 
 export function DashboardTopbar() {
   const { merchant, logout } = useAuth();
-  const [searchQuery, setSearchQuery] = useState("");
+  const { searchQuery, setSearchQuery } = useDashboardNavigation();
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -171,48 +167,6 @@ export function DashboardTopbar() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 type="button"
-                className="notification-trigger"
-                aria-label="Notifications"
-              >
-                <span className="notification-bell" aria-hidden="true">
-                  <BellIcon />
-                  <span className="notification-dot" />
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="center"
-                className="tallie-dashboard w-72 mr-4.75"
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {notifications.map((notification) => (
-                    <DropdownMenuItem
-                      key={notification.id}
-                      className="items-start py-2"
-                    >
-                      <div>
-                        <p className="font-medium">{notification.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {notification.description}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {notification.time}
-                        </p>
-                      </div>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="justify-center hover:underline focus:bg-transparent">
-                  View all notifications
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                type="button"
                 className={buttonVariants({
                   variant: "ghost",
                   className:
@@ -247,14 +201,6 @@ export function DashboardTopbar() {
                       <LucideUserIcon />
                       Account
                     </DashboardLink>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <SettingsIcon />
-                    Settings
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <CreditCardIcon />
-                    Billing
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />

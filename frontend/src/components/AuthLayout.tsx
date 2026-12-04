@@ -1,14 +1,19 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 import logo from "@/assets/logo.png";
+import { Building2, KeyRound, LockKeyhole, Mail, Phone, type LucideIcon } from "lucide-react";
+import "./AuthLayout.css";
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-5 py-10">
-      <div className="w-full max-w-sm">
-        <img src={logo} alt="Solaris" className="mx-auto mb-8 h-24 w-auto" />
-        <div className="rounded-3xl bg-card p-6 shadow-soft sm:p-8">
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+    <main className="auth-layout">
+      <div className="auth-layout__shell">
+        <img src={logo} alt="Solaris" className="auth-layout__logo" />
+        <div className="auth-layout__card">
+          <header className="auth-layout__header">
+            <p className="auth-layout__eyebrow">Merchant account</p>
+            <h1 className="auth-layout__title">{title}</h1>
+            <p className="auth-layout__subtitle">{subtitle}</p>
+          </header>
           <div className="mt-6">{children}</div>
         </div>
       </div>
@@ -16,11 +21,38 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
   );
 }
 
-export function Field({ label, ...props }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+type FieldIcon = "business" | "email" | "key" | "password" | "phone";
+
+const fieldIcons: Record<FieldIcon, LucideIcon> = {
+  business: Building2,
+  email: Mail,
+  key: KeyRound,
+  password: LockKeyhole,
+  phone: Phone,
+};
+
+export function Field({
+  label,
+  icon,
+  mode,
+  ...props
+}: { label: string; icon?: FieldIcon; mode?: "otp" } & InputHTMLAttributes<HTMLInputElement>) {
+  const Icon = icon && mode !== "otp" ? fieldIcons[icon] : null;
+  const controlClassName = [
+    "auth-layout__field-control",
+    Icon ? "auth-layout__field-control--icon" : "",
+    mode === "otp" ? "auth-layout__field-control--otp" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      <input className="field" {...props} />
+    <label className="auth-layout__field">
+      <span className="auth-layout__field-label">{label}</span>
+      <span className={controlClassName}>
+        {Icon ? <Icon className="auth-layout__field-icon" aria-hidden="true" size={18} strokeWidth={1.8} /> : null}
+        <input className="field" {...props} />
+      </span>
     </label>
   );
 }

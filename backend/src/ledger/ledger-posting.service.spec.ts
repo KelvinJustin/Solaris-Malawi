@@ -127,6 +127,66 @@ describe('LedgerPostingService', () => {
     expect(tx.ledgerEntry.createMany).not.toHaveBeenCalled();
   });
 
+  it('posts a balanced, idempotent reversal using the original payment entries', async () => {
+    const { tx, createdEntries } = makeTransactionClient();
+    const originalEntries = [
+      {
+        accountId: 'provider-account',
+        direction: LedgerEntryDirection.DEBIT,
+        amountTambala: 10_000n,
+      },
+      {
+        accountId: 'merchant-account',
+        direction: LedgerEntryDirection.CREDIT,
+        amountTambala: 9_800n,
+      },
+      {
+        accountId: 'fee-account',
+        direction: LedgerEntryDirection.CREDIT,
+        amountTambala: 200n,
+      },
+    ];
+    tx.ledgerTransaction.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'capture-transaction',
+        status: LedgerTransactionStatus.POSTED,
+        currency: 'MWK',
+        entries: originalEntries,
+      });
+
+    await new LedgerPostingService().reverseSuccessfulPayment(tx, {
+      paymentId: payment.paymentId,
+      publicReference: payment.publicReference,
+    });
+
+    expect(createdEntries).toEqual([
+      {
+        accountId: 'provider-account',
+        direction: LedgerEntryDirection.CREDIT,
+        amountTambala: 10_000n,
+      },
+      {
+        accountId: 'merchant-account',
+        direction: LedgerEntryDirection.DEBIT,
+        amountTambala: 9_800n,
+      },
+      {
+        accountId: 'fee-account',
+        direction: LedgerEntryDirection.DEBIT,
+        amountTambala: 200n,
+      },
+    ]);
+    expect(tx.ledgerTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'PAYMENT_REVERSAL',
+          postingPurpose: 'REVERSAL',
+        }),
+      }),
+    );
+  });
+
   it('rejects inconsistent fee snapshots before writing ledger records', async () => {
     const { tx } = makeTransactionClient();
 

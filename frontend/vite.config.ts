@@ -16,6 +16,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    allowedHosts: ["solaris-malawi.onrender.com"],
+    allowedHosts: [
+      "solaris-malawi.onrender.com",
+      "imprecatory-unobligative-genna.ngrok-free.dev",
+    ],
   },
 });

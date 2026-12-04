@@ -52,6 +52,17 @@ export class MerchantApiController {
     );
   }
 
+  @Get('checkout/sessions/:id')
+  getCheckoutSession(
+    @CurrentMerchantApi() merchant: AuthenticatedMerchantApi,
+    @Param('id') id: string,
+  ) {
+    return this.transactionsService.findOneForMerchantApi(
+      merchant.merchantId,
+      id,
+    );
+  }
+
   @Get('transactions/:transactionId')
   getTransaction(
     @CurrentMerchantApi() merchant: AuthenticatedMerchantApi,

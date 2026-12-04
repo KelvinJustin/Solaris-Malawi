@@ -29,7 +29,9 @@ function SessionGate() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isPublicPage = pathname === "/" || pathname.startsWith("/checkout/");
 
-  if (status === "loading" && !isPublicPage) return <FullScreenMessage title="Loading…" />;
+  if (status === "loading" && !isPublicPage) {
+    return <FullScreenMessage title="Loading…" loading />;
+  }
 
   // A network/server failure is not proof the session expired, so don't show the login form as if it were.
   if (status === "error" && !isPublicPage) {

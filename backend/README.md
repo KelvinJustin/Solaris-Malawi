@@ -18,13 +18,46 @@ The **Solaris Malawi Backend** is a NestJS 12 modular monolith providing a payme
 - **Merchant Profiles & KYC:** Profile creation/updates across business types (`INDIVIDUAL`, `SOLE_TRADER`, `PARTNERSHIP`, `LIMITED_COMPANY`, `NGO`), document upload via signed S3-compatible URLs (MinIO locally; Cloudflare R2 in production), and status lifecycle (`PENDING_SUBMISSION`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `SUSPENDED`).
 - **Admin Review:** Admin authentication, paginated merchant applications listing, review assignment, and approve/reject workflows with audit history.
 - **Transactions & Hosted Checkout:** Cryptographically encrypted checkout tokens, idempotent transaction creation, hosted checkout session validation, and payment initiation.
-- **Provider Orchestration:** A shared adapter contract and registry with a test adapter and a NOWPayments crypto adapter. Signed callback/IPN handling includes signature checks, guarded lifecycle transitions, and duplicate-event protection.
+- **Provider Orchestration:** A shared adapter contract and registry with TEST, NOWPayments, Airtel Money, and TNM Mpamba adapters. Airtel and TNM use OneKhusa Direct Push with separate connector IDs. OneKhusa callbacks verify event-specific raw-body HMAC-SHA512 signatures and handle success, failure, and reversal events with durable event audit.
 - **Crypto-native NOWPayments:** Merchants can create crypto-denominated transactions with an exact asset/network and decimal amount. The backend passes that amount as NOWPayments `pay_amount`; its required USD price reference is informational and does not convert the payment or merchant balance to MWK. IPN success credits the merchant's original crypto asset/network. Live sandbox/production behavior still requires provider validation.
 - **Persistence:** Relational modeling for merchants, payment lifecycle, versioned fee policies, and immutable double-entry payment postings via Prisma 7 & PostgreSQL.
 - **Settlement Reconciliation:** Provider-neutral normalized provider and bank statement imports, payment matching, allocation, and approval/posting workflow. Provider- and bank-specific parsers remain integration points until real sanitized reports and documentation are available.
 
+### Merchant server integration
+
+Merchant server integrations use a `Bearer` credential returned once when an
+API key is created:
+
+```text
+Authorization: Bearer sk_test_<24-hex-key-id>.<43-character-secret>
+Idempotency-Key: order-10452
+```
+
+The existing `X-Solaris-*` signed request format remains supported for
+compatibility. TEST and LIVE are credential labels and access checks, not
+isolated payment environments. Payment creation still requires an approved
+merchant profile, and the current implementation does not guarantee that TEST
+credentials cannot reach a real downstream rail.
+
+Server endpoints include:
+
+- `POST /v1/payment-intents`
+- `GET /v1/payment-intents/:id`
+- `POST /v1/merchant-api/checkout/sessions`
+- `GET /v1/merchant-api/checkout/sessions/:id`
+- `GET /v1/merchant-api/transactions`
+- `GET /v1/merchant-api/transactions/:transactionId`
+
+Solaris does not yet deliver merchant-configured payment webhooks. Merchants
+must use the authenticated status endpoints; provider callbacks into Solaris
+are separate. The payment-intent endpoint accepts the existing transaction DTO,
+not a generic amount/currency plus success/cancel URL contract. See
+[Merchant Server Integration](./docs/architecture/merchantApiIntegration.md)
+for credential handling, request examples, idempotency, exact route behavior,
+and current limitations.
+
 ### Roadmap / Not Yet Implemented
-- Live Airtel Money, TNM Mpamba, and bank adapters/parsers. Do not infer their report formats or reference conventions without provider/bank documentation and sanitized samples.
+- Live OneKhusa sandbox/production transaction validation and bank/provider-specific statement parsers. Do not infer report formats or reference conventions without provider/bank documentation and sanitized samples.
 - Merchant fund release, withdrawals, refunds, reversals, available-balance operations, and public merchant balance APIs.
 - Live NOWPayments sandbox/production verification and operational confirmation of public IPN reachability.
 
@@ -45,9 +78,11 @@ npm run ledger:backfill
 npm run ledger:backfill -- --apply
 ```
 
-Provider-neutral settlement reconciliation and controlled posting are implemented separately from payment capture. Provider/bank-specific statement parsers, merchant fund release, withdrawals, refunds, available-balance operations, and public ledger APIs are not implemented.
+Provider-neutral settlement reconciliation and controlled posting are implemented separately from payment capture. OneKhusa reversals use compensating immutable MWK ledger postings. Provider/bank-specific statement parsers, merchant fund release, withdrawals, refunds, available-balance operations, and public ledger APIs are not implemented.
 
-The NOWPayments adapter is registered alongside the test adapter. Merchants create a crypto transaction with a decimal-string amount and the supported asset/network; checkout initiation uses the saved pair and exact amount without asking for another ticker. NOWPayments requires a fiat `price_amount` even when `pay_amount` is supplied, so the adapter obtains a USD reference estimate from NOWPayments. The exact crypto amount is sent as `pay_amount`, and the reference estimate does not change payment denomination or ledger credit. The backend also logs availability by calling NOWPayments' public `/v1/status` endpoint at startup and every 60 seconds. The public IPN route is `/v1/provider-callbacks/nowpayments`; callbacks require a valid `x-nowpayments-sig` signature. Stale in-flight payments are reconciled by polling NOWPayments while the API key is configured. A `finished` result posts the crypto ledger capture atomically. `NOWPAYMENTS_FEE_BPS` defaults to `0`. Partial payments enter pending reconciliation. A refund IPN received after success is retained for manual handling; it does not change the successful state or automatically reverse the ledger. See [NOWPayments integration](docs/architecture/nowpaymentsIntegration.md) for request/response details.
+The NOWPayments adapter is registered alongside the test and mobile-money adapters. Merchants create a crypto transaction with a decimal-string amount and the supported asset/network; checkout initiation uses the saved pair and exact amount without asking for another ticker. NOWPayments requires a fiat `price_amount` even when `pay_amount` is supplied, so the adapter obtains a USD reference estimate from NOWPayments. The exact crypto amount is sent as `pay_amount`, and the reference estimate does not change payment denomination or ledger credit. The backend also logs availability by calling NOWPayments' public `/v1/status` endpoint at startup and every 60 seconds. The public IPN route is `/v1/provider-callbacks/nowpayments`; callbacks require a valid `x-nowpayments-sig` signature. Stale in-flight payments are reconciled by polling NOWPayments while the API key is configured. A `finished` result posts the crypto ledger capture atomically. `NOWPAYMENTS_FEE_BPS` defaults to `0`. Partial payments enter pending reconciliation. A refund IPN received after success is retained for manual handling; it does not change the successful state or automatically reverse the ledger. See [NOWPayments integration](docs/architecture/nowpaymentsIntegration.md) for request/response details.
+
+OneKhusa is the upstream processor behind the existing `AIRTEL_MONEY` and `TN_MPAMBA` rails; it is not exposed as a new merchant-facing provider. The callback endpoint is `/v1/provider-callbacks/onekhusa`. Verified success callbacks capture the MWK ledger, failure callbacks finalize only when correlated by the stored source reference, and reversal callbacks move payment/attempt status to `REVERSED` while posting a compensating journal. Failed events without a source reference are retained as pending reconciliation instead of being guessed from phone or amount. See [OneKhusa integration](docs/architecture/onekhusaIntegration.md) for callback registration and configuration.
 
 ---
 
@@ -67,7 +102,7 @@ Solaris API (/v1)
   ├── merchants/            # Business profile management & KYC document handling
   ├── admin/                # Merchant application review and approvals
   ├── transactions/         # Payment transactions & hosted checkout flow
-  ├── payment-providers/    # Provider registry, test and NOWPayments adapters
+  ├── payment-providers/    # Provider registry, TEST, NOWPayments, and OneKhusa adapters
   ├── config/               # Namespaced NOWPayments configuration
   ├── provider-callbacks/   # Signed webhook callback verification
   ├── settlements/          # Provider-neutral reconciliation and posting workflow
@@ -78,7 +113,7 @@ Solaris API (/v1)
   └── database/             # Prisma client service & DB connection lifecycle
   │
   ▼
-PostgreSQL 15+ (Prisma 7) + Redis 8 for merchant API nonce/replay protection
+PostgreSQL 15+ (Prisma 7) + Redis for legacy HMAC nonce/replay protection
 ```
 
 Authentication source layout:
@@ -102,10 +137,10 @@ The feature modules are registered independently; moving them under `auth/` does
 | `merchants` | Business entity validation, KYC document requirements per business type, submission rules. |
 | `admin` | Application queueing, starting reviews, approving profiles, rejecting profiles with audit logs. |
 | `transactions` | Idempotent transaction generation, checkout session initialization, customer payment initiation. |
-| `payment-providers` | Provider adapter abstraction and registry; includes test and NOWPayments integrations. |
+| `payment-providers` | Provider adapter abstraction and registry; includes TEST, NOWPayments, Airtel Money, and TNM Mpamba via OneKhusa. |
 | `config` | Namespaced NOWPayments adapter configuration. |
-| `provider-callbacks` | Cryptographic signature verification, idempotent payment success/failure state transitions. |
-| `merchant-api` | AES-GCM credential storage, HMAC-SHA256 request authentication, Redis nonce replay protection, merchant API transaction routes. |
+| `provider-callbacks` | Provider-specific signature verification and idempotent lifecycle updates, including OneKhusa reversals. |
+| `merchant-api` | AES-GCM credential storage, Bearer API key and legacy HMAC authentication, merchant API transaction routes. Legacy HMAC requests use Redis nonce replay protection. |
 | `ledger` | Versioned fee snapshots, double-entry payment posting, and historical backfill primitives. |
 | `settlements` | Normalized provider/bank imports, matching, allocations, approvals, and posting; provider-specific parsers are not included. |
 | `storage` | S3-compatible client, generating pre-signed PUT URLs for KYC uploads (MinIO locally; Cloudflare R2 in production). |
@@ -122,7 +157,7 @@ The feature modules are registered independently; moving them under `auth/` does
 - **Framework:** NestJS 12
 - **ORM:** Prisma 7
 - **Database:** PostgreSQL
-- **Infrastructure:** Redis is used for atomic merchant API nonce replay protection.
+- **Infrastructure:** Redis is used for atomic nonce replay protection on the legacy HMAC merchant API authentication path. Bearer requests do not reserve Redis nonces.
 - **Security:** Arcjet, bcrypt, crypto HMAC
 - **File Storage:** S3-compatible storage through AWS S3 SDK (MinIO locally; Cloudflare R2 in production)
 - **Testing:** Vitest 4, Supertest
@@ -148,7 +183,7 @@ Review and configure your `backend/.env` file. Essential configuration includes:
 - `JWT_SECRET` & `OTP_SECRET`: Secure random hex strings.
 - `CHECKOUT_TOKEN_ENCRYPTION_KEY`: 32-byte Base64-encoded AES key.
 - `MERCHANT_API_SECRET_ENCRYPTION_KEY`: Separate 32-byte Base64-encoded AES-256-GCM key for encrypted merchant API secrets. Keep it stable across deployments.
-- `REDIS_HOST`, `REDIS_PORT`, and optional `REDIS_PASSWORD`: Redis connection used to fail closed on merchant API nonce replay protection.
+- `REDIS_HOST`, `REDIS_PORT`, and optional `REDIS_PASSWORD`: Redis connection used to fail closed on legacy HMAC merchant API replay protection.
 - `SIGNING_SECRET`: Secret used for HMAC webhook verification.
 
 For NOWPayments, configure `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_BASE_URL`, and `PUBLIC_API_BASE_URL`. The public API URL must use reachable HTTPS for sandbox IPNs as well as production. `NOWPAYMENTS_FEE_BPS` sets the approved crypto fee in basis points and defaults to `0`. The adapter obtains NOWPayments' required USD `price_amount` reference from its estimate API; it sends the exact merchant-entered crypto amount separately as `pay_amount`. This reference does not convert the payment or merchant balance to MWK. Never commit actual credentials.
@@ -173,7 +208,7 @@ If using Docker for Redis:
 docker compose up -d redis
 ```
 
-The Compose file starts Redis for merchant API nonce replay protection. It does not start PostgreSQL, MinIO, or an SMTP capture service; start those separately or update `.env` to use reachable services. Merchant API authentication fails closed if Redis cannot register a nonce atomically.
+The Compose file starts Redis for legacy HMAC merchant API nonce replay protection. It does not start PostgreSQL, MinIO, or an SMTP capture service; start those separately or update `.env` to use reachable services. Redis failure rejects legacy HMAC requests; Bearer authentication does not depend on Redis.
 
 ### 6. Run the Application
 ```bash
@@ -222,19 +257,22 @@ All backend routes are versioned under `/v1`. The [Bruno API Collection](./api-c
 ### Merchant API Credentials (`/v1/merchants/api-keys`)
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| `POST` | `/v1/merchants/api-keys` | Merchant cookie | Create a TEST or LIVE credential and return its plaintext secret once. LIVE credentials require an approved merchant profile. |
+| `POST` | `/v1/merchants/api-keys` | Merchant cookie | Create a TEST or LIVE credential and return the full Bearer key once. LIVE credentials require an approved merchant profile. |
 | `GET` | `/v1/merchants/api-keys` | Merchant cookie | List credential metadata owned by the authenticated merchant. |
 | `GET` | `/v1/merchants/api-keys/:id` | Merchant cookie | Retrieve one credential's metadata; never returns the secret or ciphertext. |
 | `DELETE` | `/v1/merchants/api-keys/:id` | Merchant cookie | Revoke the credential immediately while preserving its audit record. |
 
-### Merchant API (`/v1/merchant-api`)
+### Merchant API
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| `POST` | `/v1/merchant-api/checkout/sessions` | HMAC merchant API credential | Create a hosted checkout session through the existing `TransactionsService`; requires `Idempotency-Key`. |
-| `GET` | `/v1/merchant-api/transactions/:transactionId` | HMAC merchant API credential | Retrieve a public reference or internal UUID only when it belongs to the authenticated merchant. |
-| `GET` | `/v1/merchant-api/transactions` | HMAC merchant API credential | Cursor-paginate the merchant's transactions with status, payment-method, reference, and date filters. |
+| `POST` | `/v1/payment-intents` | Merchant API Bearer key or legacy HMAC | Create a payment and hosted checkout session; requires `Idempotency-Key`. |
+| `GET` | `/v1/payment-intents/:id` | Merchant API Bearer key or legacy HMAC | Retrieve payment by public reference or internal UUID. |
+| `POST` | `/v1/merchant-api/checkout/sessions` | Merchant API Bearer key or legacy HMAC | Create a hosted checkout session; requires `Idempotency-Key`. |
+| `GET` | `/v1/merchant-api/checkout/sessions/:id` | Merchant API Bearer key or legacy HMAC | Retrieve checkout transaction by public reference or internal UUID. |
+| `GET` | `/v1/merchant-api/transactions/:transactionId` | Merchant API Bearer key or legacy HMAC | Retrieve a public reference or internal UUID only when it belongs to the authenticated merchant. |
+| `GET` | `/v1/merchant-api/transactions` | Merchant API Bearer key or legacy HMAC | Cursor-paginate the merchant's transactions with status, payment-method, reference, and date filters. |
 
-Merchant API requests require `X-Solaris-Key-Id`, `X-Solaris-Timestamp`, `X-Solaris-Nonce`, and `X-Solaris-Signature`. Timestamp and nonce values must be fresh and unique. The canonical HMAC input is:
+New server integrations should use `Authorization: Bearer <full-api-key>`. The full credential is displayed once during key creation and is not included in list/get responses. The legacy signed request format remains available and requires `X-Solaris-Key-Id`, `X-Solaris-Timestamp`, `X-Solaris-Nonce`, and `X-Solaris-Signature`. Timestamp and nonce values must be fresh and unique. Its canonical HMAC input is:
 
 ```text
 timestamp
@@ -244,7 +282,7 @@ REQUEST_PATH_AND_QUERY
 SHA256_HEX_OF_RAW_REQUEST_BODY
 ```
 
-Fields are newline-separated. The server validates the exact raw request body and method/path/query, applies a five-minute timestamp tolerance, and atomically reserves each nonce in Redis for five minutes. Redis failure fails closed. Secrets are encrypted with AES-256-GCM using `MERCHANT_API_SECRET_ENCRYPTION_KEY`; that key must remain stable and must not be stored in PostgreSQL or committed to source control.
+Fields are newline-separated. The server validates the exact raw request body and method/path/query, applies a five-minute timestamp tolerance, and atomically reserves each nonce in Redis for five minutes. Redis failure rejects legacy HMAC requests. Bearer requests do not reserve Redis nonces. Secrets are encrypted with AES-256-GCM using `MERCHANT_API_SECRET_ENCRYPTION_KEY`; that key must remain stable and must not be stored in PostgreSQL or committed to source control.
 
 ### Admin & Compliance (`/v1/admin` & `/v1/admin-auth`)
 | Method | Endpoint | Auth | Description |
@@ -334,6 +372,7 @@ npm run format
 Detailed technical documents are stored in the `docs/` directory:
 - [Bruno API Collection and endpoint examples](./api-collections/solaris/README.md)
 - [Consolidated API Reference](./docs/architecture/apiReference.md)
+- [Merchant Server Integration](./docs/architecture/merchantApiIntegration.md)
 - [Architecture Overview](./docs/architecture/overview.md)
 - [NOWPayments Crypto Integration](./docs/architecture/nowpaymentsIntegration.md)
 - [NOWPayments Adapter](./docs/architecture/nowpaymentsAdapter.md)

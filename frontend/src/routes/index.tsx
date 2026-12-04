@@ -9,11 +9,12 @@ import Feature7 from "@/components/ui/feature-7";
 import FAQ1 from "@/components/ui/faq-1";
 import { Footer1 } from "@/components/ui/footer-1";
 import Hero70 from "@/components/originkit/hero-70";
+import { SolarisWebsiteHeader } from "@/components/SolarisWebsiteHeader";
 import LogoCarousel from "@/components/ui/logo-carousel";
 import Stats1 from "@/components/ui/stats-1";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Solaris Malawi" }] }),
+  head: () => ({ meta: [{ title: "Home | Solaris" }] }),
   component: PublicHome,
 });
 
@@ -21,6 +22,7 @@ function PublicHome() {
   return (
     <>
       <Announcement5 />
+      <SolarisWebsiteHeader />
       <Hero70 />
       <LogoCarousel />
       <Feature4 />

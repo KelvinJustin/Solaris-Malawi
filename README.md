@@ -47,8 +47,9 @@ Solaris/
 | **Merchant Onboarding & KYC** | Implemented | Business profile management (Sole Trader, Partnership, Ltd, NGO), KYC document requests via signed Cloudflare R2 upload URLs, review status lifecycle. |
 | **Admin Portal & Compliance** | Implemented | Admin credentials & session management, paginated merchant application review, profile approval, and rejection with audit logging. |
 | **Hosted Checkout & Transactions** | Implemented | Transaction creation with idempotency keys, cryptographically secured checkout tokens, public checkout validation, provider initiation. |
-| **Payment Provider Integrations** | In Progress (Simulator) | Provider registry with an active simulator adapter, signed HMAC callback verification, duplicate/stale callback race protection. *(Production integrations for Airtel Money, TNM Mpamba, and local bank rails are planned).* |
-| **Settlement & Ledgers** | V1 foundation | Immutable double-entry payment postings, versioned fee snapshots, provider-clearing accounts, and controlled historical backfill. Settlement, withdrawals, and refunds remain out of scope. |
+| **Payment Provider Integrations** | Partial | TEST, NOWPayments, Airtel Money, and TNM Mpamba adapters are registered. Airtel and TNM use OneKhusa Direct Push; signed success, failure, and reversal callbacks update payment state and ledger records. Live sandbox/production delivery still needs validation. |
+| **Merchant Server API** | Implemented | Server-side Bearer API keys, legacy HMAC compatibility, idempotent checkout creation, and merchant-scoped payment status/list endpoints. Merchant-configured outgoing webhooks are not yet available. |
+| **Settlement & Ledgers** | V1 foundation | Immutable double-entry payment postings, versioned fee snapshots, provider-clearing accounts, controlled historical backfill, and compensating ledger postings for OneKhusa reversals. Merchant withdrawals and other refund workflows remain out of scope. |
 | **Merchant Dashboard (UI)** | Implemented | Responsive authenticated shell, live onboarding status pill, interactive checklist, business profile summary, login/register/verify-email flows. |
 
 ---
@@ -88,7 +89,7 @@ Eligibility requires a successful payment, matching successful attempt/provider 
 ### Backend
 - **Framework:** NestJS 12 on Node.js 24+ (TypeScript 6)
 - **Database & ORM:** PostgreSQL with Prisma 7
-- **In-Memory Cache:** Redis 6
+- **Replay Protection:** Redis 6 for legacy HMAC merchant API nonce reservation
 - **Storage:** Cloudflare R2 (S3-compatible API) for secure KYC document uploads
 - **Email:** Nodemailer (Mailpit for local dev, SMTP/Brevo for production)
 - **Security & Protection:** Arcjet rate limiting & bot detection, bcrypt password hashing, HMAC OTP storage
@@ -195,7 +196,7 @@ The root [`docker-compose.yml`](./docker-compose.yml) orchestrates both the back
 | `NODE_ENV` | Environment mode | `development` |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:pass@localhost:5432/solaris?schema=public` |
 | `FRONTEND_URL` | Exact frontend origin for CORS cookies | `http://localhost:5173` |
-| `REDIS_HOST` / `REDIS_PORT` | Redis server connection | `localhost` / `6379` |
+| `REDIS_HOST` / `REDIS_PORT` | Redis connection for legacy HMAC merchant API replay protection | `localhost` / `6379` |
 | `JWT_SECRET` | Secret key for JWT access tokens | 32-byte hex string |
 | `OTP_SECRET` | Secret key for HMAC-hashing OTP codes | 32-byte hex string |
 | `OTP_TTL_SECONDS` | OTP validity window | `300` (5 minutes) |
@@ -207,7 +208,7 @@ The root [`docker-compose.yml`](./docker-compose.yml) orchestrates both the back
 | `ARCJET_KEY` / `ARCJET_ENV` | Arcjet rate limiting & security | `development` |
 | `R2_ACCOUNT_ID` / `R2_BUCKET_NAME` | Cloudflare R2 storage credentials | KYC document bucket |
 | `CHECKOUT_TOKEN_ENCRYPTION_KEY` | 32-byte base64 key for encrypting checkout tokens | Generated base64 string |
-| `CHECKOUT_BASE_URL` | Base public URL for hosted checkout links | `http://localhost:3000/v1` |
+| `FRONTEND_URL` | Frontend origin for CORS and hosted checkout links | `http://localhost:5173` |
 | `TEST_PROVIDER_BASE_URL` | Endpoint for the test provider simulator | `https://solaris-test-provider.onrender.com` |
 | `SIGNING_SECRET` | Secret used to sign & verify webhook payloads | Generated random string |
 
@@ -273,6 +274,7 @@ Comprehensive technical and domain documentation is available in `backend/docs/`
 - [**Ledger Module & Cutover Guide**](./backend/docs/architecture/ledgerModule.md) — Double-entry payment postings, fee policies, and controlled historical backfill
 - [**Logging & Request Correlation**](./backend/docs/development/logging.md) — Pino file/stdout targets, rotation, redaction, and operations
 - [**Auth Contract**](./backend/docs/architecture/authContract.md) — Cookie-based authentication and security specifications
+- [**Merchant Server Integration**](./backend/docs/architecture/merchantApiIntegration.md) — Server-side API keys, checkout creation, status polling, and integration limitations
 - [**Development Setup**](./backend/docs/development/setup.md) — Local prerequisites, tooling, and database preparation
 - [**Database Setup**](./backend/docs/database/setup.md) — Prisma schema details, migrations, and PostgreSQL setup
 - [**Product Overview**](./backend/docs/business/product-overview.md) — Product vision, merchant personas, and market positioning

@@ -47,6 +47,41 @@ function requestWithSignature(secret: string, body: unknown = {}) {
 }
 
 describe('MerchantApiAuthService', () => {
+  it('authenticates a standard Bearer credential', async () => {
+    const secret = 'A'.repeat(43);
+    const apiKey = `${testKeyId}.${secret}`;
+    const db = {
+      merchantApiKey: {
+        findUnique: vi.fn().mockResolvedValue(
+          credential({
+            secretFingerprint: 'fingerprint',
+          }),
+        ),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const crypto = {
+      decrypt: vi.fn().mockReturnValue(
+        apiKey.slice(apiKey.indexOf('.') + 1),
+      ),
+      fingerprint: vi.fn().mockReturnValue('computed-fingerprint'),
+      verifyFingerprint: vi.fn().mockReturnValue(true),
+    };
+    const service = new MerchantApiAuthService(
+      db as never,
+      crypto as never,
+      {} as never,
+    );
+    const request = {
+      headers: { authorization: `Bearer ${apiKey}` },
+    } as unknown as Request;
+
+    await expect(service.authenticate(request)).resolves.toMatchObject({
+      merchantId: '22222222-2222-4222-8222-222222222222',
+      environment: 'TEST',
+    });
+  });
+
   it('authenticates a valid signature and reserves the nonce', async () => {
     const db = {
       merchantApiKey: {

@@ -2,17 +2,8 @@
 /* eslint-disable */
 // @ts-nocheck
 "use client";
-import logo from "@/assets/logo.png"
 import TwistRibbon from "@/components/originkit/ui/hero-70/twist-ribbon"
 import FluxLines from "@/components/originkit/ui/hero-70/flux-lines"
-
-const NAV = [
-  ["Platform", "/platform"],
-  ["Solutions", "/solutions"],
-  ["Developers", "/developers"],
-  ["Pricing", "/pricing"],
-  ["Company", "/company"],
-]
 
 // Tuned against the reference: thinner ribbon, peach/cream with orange from ~22% across.
 const RIBBON = {
@@ -43,22 +34,6 @@ export default function App() {
   return (
     <div className="page">
       <FluxLines />
-      <header className="nav">
-        <a className="brand" href="/" aria-label="Solaris home">
-          <img src={logo} alt="" />
-          <span className="brand-name">Solaris</span>
-        </a>
-        <nav className="nav-center" aria-label="Main">
-          {NAV.map(([label, href]) => (
-            <a key={href} href={href}>{label}</a>
-          ))}
-        </nav>
-        <nav className="nav-links" aria-label="Account">
-          <a href="/signin">Sign in</a>
-          <a className="nav-cta" href="/register">Create Account</a>
-        </nav>
-      </header>
-
       <section className="hero">
         <h1>
           Powering the <span className="hero__accent hero__accent--future">Future</span> of

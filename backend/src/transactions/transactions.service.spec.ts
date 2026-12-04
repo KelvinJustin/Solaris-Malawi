@@ -58,15 +58,25 @@ describe('TransactionsService', () => {
     feePolicy: {
       findFirst: vi.fn(),
     },
-    paymentTransaction: {
-      create: vi.fn(),
-    },
     checkoutSession: {
       create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    paymentAttempt: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    paymentTransaction: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 
   const configService = {
+    get: vi.fn(),
+  };
+
+  const paymentProviderRegistry = {
     get: vi.fn(),
   };
 
@@ -89,8 +99,8 @@ describe('TransactionsService', () => {
     );
 
     configService.get.mockImplementation((key: string) => {
-      if (key === 'CHECKOUT_BASE_URL') {
-        return 'https://checkout.example.com';
+      if (key === 'FRONTEND_URL') {
+        return 'http://localhost:5173';
       }
       if (key === 'NODE_ENV') {
         return 'test';
@@ -122,7 +132,7 @@ describe('TransactionsService', () => {
         },
         {
           provide: PaymentProviderRegistry,
-          useValue: { get: vi.fn() },
+          useValue: paymentProviderRegistry,
         },
       ],
     }).compile();
@@ -292,7 +302,7 @@ describe('TransactionsService', () => {
       status: PaymentStatus.CREATED,
       amountTambala: 2500,
       currency: 'MWK',
-      checkout_url: 'https://checkout.example.com/checkout/checkout-token',
+      checkout_url: 'http://localhost:5173/checkout/checkout-token',
     });
     expect(result.expires_at).toBeInstanceOf(Date);
   });
@@ -333,7 +343,7 @@ describe('TransactionsService', () => {
       status: PaymentStatus.CREATED,
       amountTambala: 2500,
       currency: 'MWK',
-      checkout_url: 'https://checkout.example.com/checkout/checkout-token',
+      checkout_url: 'http://localhost:5173/checkout/checkout-token',
     });
 
     expect(transactionClient.paymentTransaction.create).not.toHaveBeenCalled();
@@ -417,6 +427,72 @@ describe('TransactionsService', () => {
           status: CheckoutSessionStatus.ACTIVE,
         },
         data: { status: CheckoutSessionStatus.EXPIRED },
+      }),
+    );
+  });
+
+  it('keeps an accepted OneKhusa push processing until a callback confirms payment', async () => {
+    const adapter = {
+      initiatePayment: vi.fn().mockResolvedValue({
+        outcome: 'ACCEPTED',
+        providerReference: 'provider-request-123',
+      }),
+    };
+    paymentProviderRegistry.get.mockReturnValue(adapter);
+    checkoutTokenService.hashToken.mockReturnValue('token-hash');
+    databaseService.checkoutSession.findUnique.mockResolvedValue({
+      id: 'session-1',
+      status: CheckoutSessionStatus.ACTIVE,
+      expiresAt: new Date(Date.now() + 60_000),
+      transaction: {
+        id: 'txn-1',
+        publicReference: 'sp_payment_123',
+        paymentType: PaymentType.MWK,
+        status: PaymentStatus.CREATED,
+        customerPhone: null,
+        description: 'Invoice 42',
+        mwkDetail: { amountTambala: 12345, currency: 'MWK' },
+        cryptoDetail: null,
+      },
+    });
+    transactionClient.checkoutSession.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentTransaction.updateMany.mockResolvedValue({ count: 1 });
+    transactionClient.paymentAttempt.create.mockImplementation(
+      ({ data }) => ({ id: 'attempt-1', ...data }),
+    );
+    transactionClient.paymentAttempt.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.initiateCheckoutPayment('checkout-token', {
+        provider: PaymentProvider.AIRTEL_MONEY,
+        phoneNumber: '+265991234567',
+      }),
+    ).resolves.toEqual({
+      reference: 'sp_payment_123',
+      status: PaymentStatus.PROCESSING,
+      provider: PaymentProvider.AIRTEL_MONEY,
+      message: 'Payment request accepted. Awaiting customer completion.',
+    });
+
+    expect(transactionClient.paymentAttempt.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        providerRequestReference: expect.stringMatching(/^[a-f0-9]{24}$/),
+      }),
+    });
+    expect(adapter.initiatePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: PaymentProvider.AIRTEL_MONEY,
+        amountTambala: 12345,
+        currency: 'MWK',
+        phoneNumber: '+265991234567',
+        description: 'Invoice 42',
+        providerRequestReference: expect.stringMatching(/^[a-f0-9]{24}$/),
+      }),
+    );
+    expect(transactionClient.paymentTransaction.updateMany).toHaveBeenCalledTimes(2);
+    expect(transactionClient.paymentAttempt.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'PROCESSING' }),
       }),
     );
   });
