@@ -253,6 +253,7 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center justify-end gap-3">
             <Button
               size="sm"
+              className="dark:bg-[#f1f0ee] dark:text-[#24211f] dark:hover:bg-[#e2e0dc]"
               onClick={() => setIsCreatePaymentOpen(true)}
             >
               <Plus />
@@ -317,13 +318,13 @@ export function DashboardPage() {
             ] as const;
 
             return (
-              <div className="grid gap-y-5 border-t pt-5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="dashboard-overview-metrics grid gap-y-5 border-t pt-5 sm:grid-cols-2 xl:grid-cols-4">
                 {metrics.map((metric) => {
                   const Icon = metricIcons[metric.icon];
                   return (
                     <div
                       key={metric.id}
-                      className="flex min-w-0 flex-col gap-3 sm:px-4 sm:py-1 sm:first:pl-0 xl:border-l xl:first:border-l-0"
+                      className="dashboard-overview-metric relative flex min-w-0 flex-col gap-3 sm:px-4 sm:py-1 sm:first:pl-0 xl:border-l xl:first:border-l-0"
                     >
                       <div className="flex items-start gap-2">
                         <Icon className="size-5" />

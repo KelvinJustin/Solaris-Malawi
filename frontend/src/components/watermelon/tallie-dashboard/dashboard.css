@@ -102,6 +102,61 @@ body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"] {
   background-size: 20px 20px;
 }
 
+@media (max-width: 639px) {
+  .tallie-dashboard .dashboard-overview-metric:not(:last-child)::after {
+    position: absolute;
+    right: 0;
+    bottom: -0.625rem;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      var(--border) 18%,
+      var(--border) 82%,
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1279px) {
+  .tallie-dashboard .dashboard-overview-metric:first-child::after {
+    position: absolute;
+    right: -100%;
+    bottom: -0.625rem;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      var(--border) 18%,
+      var(--border) 82%,
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+
+  .tallie-dashboard .dashboard-overview-metric:nth-child(2n)::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--border) 18%,
+      var(--border) 82%,
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+}
+
 .tallie-dashboard.dark,
 .dark .tallie-dashboard,
 .dark body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"],
