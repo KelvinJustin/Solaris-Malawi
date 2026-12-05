@@ -202,6 +202,8 @@ npm run seed:merchants   # Seeds test merchant accounts
 npm run seed:profiles    # Seeds sample merchant business profiles
 ```
 
+Merchant seed accounts use `DevSeedPassword123!`; their email addresses are marked verified. The Brevo live-test merchant profile is seeded as approved.
+
 ### 5. Start Redis
 If using Docker for Redis:
 ```bash
