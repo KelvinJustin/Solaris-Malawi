@@ -215,8 +215,8 @@ export class R2StorageService implements OnModuleInit, OnModuleDestroy {
     }
 
     /**
-     * Verifies that the configured bucket is reachable as soon as the module is
-     * created.
+     * Checks bucket connectivity during startup without preventing the API from
+     * starting when object storage is temporarily unavailable.
      */
     async onModuleInit(): Promise<void> {
         this.logger.log('Checking object storage connection...');
@@ -244,8 +244,6 @@ export class R2StorageService implements OnModuleInit, OnModuleDestroy {
                 `Object storage connection failed: ${details.Code ?? details.name ?? 'Unknown error'
                 } (HTTP ${details.$metadata?.httpStatusCode ?? 'unknown'})`,
             );
-
-            throw error;
         }
     }
 

@@ -139,12 +139,12 @@ describe('R2StorageService', () => {
     expect(sendSpy).toHaveBeenCalled();
   });
 
-  it('checks the bucket on module init and rethrows failures', async () => {
+  it('checks the bucket on module init and logs failures without blocking startup', async () => {
     const sendSpy = vi.spyOn((service as any).client, 'send').mockResolvedValue({});
     await expect(service.onModuleInit()).resolves.toBeUndefined();
     expect(sendSpy).toHaveBeenCalled();
 
     vi.spyOn((service as any).client, 'send').mockRejectedValue(new Error('down'));
-    await expect(service.onModuleInit()).rejects.toThrow('down');
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
   });
 });
