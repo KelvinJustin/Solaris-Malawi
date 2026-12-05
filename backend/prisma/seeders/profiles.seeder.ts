@@ -59,13 +59,6 @@ const fixtures = [
     status: AccountStatus.APPROVED,
     documents: [],
   },
-  {
-    email: "knthinda@gmail.com",
-    businessName: "Brevo Live Test Merchant",
-    businessType: BusinessType.SOLE_TRADER,
-    status: AccountStatus.APPROVED,
-    documents: [],
-  },
 ];
 
 async function main(): Promise<void> {

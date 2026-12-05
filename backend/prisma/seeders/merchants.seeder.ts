@@ -33,11 +33,6 @@ const fixtures = [
     email: "seed.approved@solaris.local",
     phone: "+265991000104",
   },
-  {
-    name: "Brevo Live Test Merchant",
-    email: "knthinda@gmail.com",
-    phone: "+265991000105",
-  },
 ];
 
 async function main(): Promise<void> {
