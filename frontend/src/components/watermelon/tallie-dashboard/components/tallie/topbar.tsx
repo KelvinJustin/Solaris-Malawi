@@ -4,6 +4,7 @@ import {
   UserIcon as LucideUserIcon,
 } from "lucide-react";
 import {
+  BellIcon,
   CaretDownIcon,
   CloseIcon,
   CommandIcon,
@@ -26,6 +27,16 @@ import {
 } from "@/components/ui/input-group";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
+import {
+  buildNotifications,
+  notificationsReadKey,
+  readNotificationIds,
+  type ApiKeySummary,
+  type TransactionsPageSummary,
+} from "@/lib/notifications";
+import type { MerchantProfile } from "@/lib/profile";
+import { useResource } from "@/lib/use-resource";
 import { DashboardLink, useDashboardNavigation } from "./navigation";
 
 export function DashboardTopbar() {
@@ -45,6 +56,29 @@ export function DashboardTopbar() {
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
+  const profile = useResource(() =>
+    api<MerchantProfile>("/merchants/profile"),
+  );
+  const transactions = useResource(() =>
+    api<TransactionsPageSummary>("/transactions?limit=20"),
+  );
+  const apiKeys = useResource(() =>
+    api<ApiKeySummary[]>("/merchants/api-keys"),
+  );
+  const [readIds] = useState<string[]>(() =>
+    readNotificationIds(notificationsReadKey(merchant?.email)),
+  );
+  const unreadCount =
+    profile.status === "success" &&
+    transactions.status === "success" &&
+    apiKeys.status === "success"
+      ? buildNotifications(
+          profile.data,
+          transactions.data.data,
+          apiKeys.data,
+        ).filter((item) => !readIds.includes(item.id)).length
+      : 0;
 
   async function handleLogout() {
     setLogoutError(null);
@@ -163,6 +197,26 @@ export function DashboardTopbar() {
             >
               <SearchIcon className="size-4" />
             </Button>
+
+            <DashboardLink
+              href="/notifications"
+              aria-label={
+                unreadCount > 0
+                  ? `Notifications, ${unreadCount} unread`
+                  : "Notifications"
+              }
+              className="relative flex size-8.5 items-center justify-center rounded-full hover:bg-muted"
+            >
+              <BellIcon className="size-5" />
+              {unreadCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-semibold text-destructive-foreground"
+                >
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              ) : null}
+            </DashboardLink>
 
             <DropdownMenu>
               <DropdownMenuTrigger

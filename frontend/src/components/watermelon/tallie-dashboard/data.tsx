@@ -1,6 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
 import {
-  BellIcon,
   CheckCircleIcon,
   ClockIcon,
   FadersHorizontalIcon,
@@ -51,7 +50,6 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { name: "Integrations", href: "/integrations", icon: LinkIcon },
       { name: "Verification", href: "/verification", icon: ShieldCheckIcon },
-      { name: "Notifications", href: "/notifications", icon: BellIcon },
       { name: "Settings", href: "/settings", icon: GearIcon },
     ],
   },

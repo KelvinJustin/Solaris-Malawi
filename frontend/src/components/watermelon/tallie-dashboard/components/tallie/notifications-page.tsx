@@ -6,70 +6,18 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { loadErrorMessage } from "@/lib/messages";
-import { formatAmountFromMinorUnits } from "@/lib/merchant-transactions";
-import { statusMeta, type MerchantProfile } from "@/lib/profile";
+import {
+  buildNotifications,
+  notificationsReadKey,
+  readNotificationIds,
+  type ApiKeySummary,
+  type NotificationItem,
+  type TransactionsPageSummary,
+} from "@/lib/notifications";
+import type { MerchantProfile } from "@/lib/profile";
 import { useResource } from "@/lib/use-resource";
 import { BellIcon } from "./icons";
 import { DashboardLink } from "./navigation";
-
-type PaymentTransaction = {
-  publicReference: string;
-  status: string;
-  createdAt: string;
-  description: string | null;
-  merchantReference: string | null;
-  amountTambala?: number;
-  currency?: string;
-  amount?: string;
-  asset?: string;
-  network?: string | null;
-};
-
-type TransactionsPage = {
-  data: PaymentTransaction[];
-  nextCursor: string | null;
-};
-
-type MerchantApiKeySummary = {
-  id: string;
-  keyId: string;
-  name: string | null;
-  status: string;
-  expiresAt: string | null;
-};
-
-type NotificationItem = {
-  id: string;
-  kind: "success" | "warning" | "destructive" | "info";
-  title: string;
-  body: string;
-  href: string;
-  hrefLabel: string;
-  createdAt: string;
-};
-
-const DOCUMENT_LABELS: Record<string, string> = {
-  NATIONAL_ID_FRONT: "National ID (front)",
-  NATIONAL_ID_BACK: "National ID (back)",
-  BUSINESS_REGISTRATION: "Business registration",
-  TAX_CERTIFICATE: "Tax certificate",
-  PROOF_OF_ADDRESS: "Proof of address",
-  DIRECTOR_ID: "Director ID",
-};
-
-function formatPaymentAmount(transaction: PaymentTransaction): string {
-  if (transaction.asset) {
-    const network = transaction.network ? ` · ${transaction.network}` : "";
-    return `${transaction.amount ?? "—"} ${transaction.asset}${network}`;
-  }
-  if (transaction.currency && transaction.amountTambala !== undefined) {
-    return formatAmountFromMinorUnits(
-      transaction.amountTambala,
-      transaction.currency,
-    );
-  }
-  return "—";
-}
 
 const KIND_STYLES: Record<
   NotificationItem["kind"],
@@ -77,7 +25,10 @@ const KIND_STYLES: Record<
 > = {
   success: { tile: "bg-success/10 text-success", Icon: CheckCircle2 },
   warning: { tile: "bg-warning/15 text-warning", Icon: AlertTriangle },
-  destructive: { tile: "bg-destructive/10 text-destructive", Icon: AlertTriangle },
+  destructive: {
+    tile: "bg-destructive/10 text-destructive",
+    Icon: AlertTriangle,
+  },
   info: { tile: "bg-muted text-muted-foreground", Icon: Info },
 };
 
@@ -87,24 +38,16 @@ export function NotificationsPage() {
     api<MerchantProfile>("/merchants/profile"),
   );
   const transactions = useResource(() =>
-    api<TransactionsPage>("/transactions?limit=20"),
+    api<TransactionsPageSummary>("/transactions?limit=20"),
   );
   const apiKeys = useResource(() =>
-    api<MerchantApiKeySummary[]>("/merchants/api-keys"),
+    api<ApiKeySummary[]>("/merchants/api-keys"),
   );
 
-  const readStorageKey = `solaris-notifications-read:${merchant?.email ?? "account"}`;
-  const [readIds, setReadIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(readStorageKey);
-      const parsed: unknown = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed)
-        ? parsed.filter((id): id is string => typeof id === "string")
-        : [];
-    } catch {
-      return [];
-    }
-  });
+  const readStorageKey = notificationsReadKey(merchant?.email);
+  const [readIds, setReadIds] = useState<string[]>(() =>
+    readNotificationIds(readStorageKey),
+  );
 
   useEffect(() => {
     try {
@@ -163,217 +106,14 @@ export function NotificationsPage() {
     );
   }
 
-  const profileData =
-    profile.status === "success" ? profile.data : null;
-  const transactionData =
-    transactions.status === "success" ? transactions.data.data : [];
-  const apiKeyData = apiKeys.status === "success" ? apiKeys.data : [];
-  const now = new Date();
-  const inThirtyDays = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-  const notifications: NotificationItem[] = [];
-
-  if (profileData) {
-    const meta = statusMeta(profileData.accountStatus);
-    const statusCreatedAt =
-      profileData.accountStatus === "APPROVED"
-        ? (profileData.approvedAt ?? profileData.updatedAt)
-        : profileData.accountStatus === "REJECTED"
-          ? profileData.updatedAt
-          : (profileData.submittedAt ?? profileData.updatedAt);
-
-    switch (profileData.accountStatus) {
-      case "PENDING_SUBMISSION":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "info",
-          title: "Complete your verification",
-          body: "Add your business details and required documents, then submit for review.",
-          href: "/verification",
-          hrefLabel: "Complete verification",
-          createdAt: statusCreatedAt,
-        });
-        break;
-      case "SUBMITTED":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "info",
-          title: "Application submitted",
-          body: meta.summary,
-          href: "/verification",
-          hrefLabel: "View verification",
-          createdAt: statusCreatedAt,
-        });
-        break;
-      case "UNDER_REVIEW":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "info",
-          title: "Application under review",
-          body: meta.summary,
-          href: "/verification",
-          hrefLabel: "View verification",
-          createdAt: statusCreatedAt,
-        });
-        break;
-      case "REJECTED":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "destructive",
-          title: "Application not approved",
-          body:
-            profileData.rejectionReason?.trim() ||
-            "Please review your details and documents, then resubmit.",
-          href: "/verification",
-          hrefLabel: "Fix and resubmit",
-          createdAt: statusCreatedAt,
-        });
-        break;
-      case "APPROVED":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "success",
-          title: "Account approved",
-          body: "You can now create payment links and live API keys.",
-          href: "/payment-links",
-          hrefLabel: "Create payment link",
-          createdAt: statusCreatedAt,
-        });
-        break;
-      case "SUSPENDED":
-        notifications.push({
-          id: `status-${profileData.accountStatus}-${profileData.updatedAt}`,
-          kind: "destructive",
-          title: "Account suspended",
-          body: meta.summary,
-          href: "/account",
-          hrefLabel: "View account",
-          createdAt: statusCreatedAt,
-        });
-        break;
-    }
-
-    for (const doc of profileData.documents) {
-      if (doc.supersededAt || doc.supersededByDocumentId) continue;
-      const label = DOCUMENT_LABELS[doc.type] ?? doc.type;
-      if (doc.status === "REJECTED") {
-        notifications.push({
-          id: `doc-${doc.id}-rejected`,
-          kind: "destructive",
-          title: `${label} rejected`,
-          body: doc.rejectionNote?.trim() || "Upload a new copy of this document.",
-          href: "/verification",
-          hrefLabel: "Upload new copy",
-          createdAt: doc.reviewedAt ?? doc.uploadedAt,
-        });
-      } else if (
-        doc.status === "EXPIRED" ||
-        (doc.expiresAt && new Date(doc.expiresAt).getTime() <= now.getTime())
-      ) {
-        notifications.push({
-          id: `doc-${doc.id}-expired`,
-          kind: "warning",
-          title: `${label} expired`,
-          body: "Upload a new copy of this document before it can be approved.",
-          href: "/verification",
-          hrefLabel: "Upload new copy",
-          createdAt: doc.uploadedAt,
-        });
-      } else if (
-        doc.expiresAt &&
-        new Date(doc.expiresAt).getTime() <= inThirtyDays.getTime()
-      ) {
-        notifications.push({
-          id: `doc-${doc.id}-expiring`,
-          kind: "warning",
-          title: `${label} expires soon`,
-          body: `This document expires on ${formatDate(doc.expiresAt) ?? "soon"}. Prepare a replacement.`,
-          href: "/verification",
-          hrefLabel: "View verification",
-          createdAt: doc.uploadedAt,
-        });
-      }
-    }
-  }
-
-  for (const tx of transactionData) {
-    const amount = formatPaymentAmount(tx);
-    const detail =
-      tx.description?.trim() || tx.merchantReference?.trim() || "Payment";
-    if (tx.status === "SUCCEEDED") {
-      notifications.push({
-        id: `tx-${tx.publicReference}-succeeded`,
-        kind: "success",
-        title: "Payment received",
-        body: `${amount} · ${detail} · ${tx.publicReference}`,
-        href: `/transactions/${encodeURIComponent(tx.publicReference)}`,
-        hrefLabel: "View transaction",
-        createdAt: tx.createdAt,
-      });
-    } else if (tx.status === "REVERSED") {
-      notifications.push({
-        id: `tx-${tx.publicReference}-reversed`,
-        kind: "destructive",
-        title: "Payment reversed",
-        body: `${amount} · ${detail} · ${tx.publicReference}`,
-        href: `/transactions/${encodeURIComponent(tx.publicReference)}`,
-        hrefLabel: "View transaction",
-        createdAt: tx.createdAt,
-      });
-    } else if (tx.status === "FAILED") {
-      notifications.push({
-        id: `tx-${tx.publicReference}-failed`,
-        kind: "warning",
-        title: "Payment failed",
-        body: `${amount} · ${detail} · ${tx.publicReference}`,
-        href: `/transactions/${encodeURIComponent(tx.publicReference)}`,
-        hrefLabel: "View transaction",
-        createdAt: tx.createdAt,
-      });
-    } else {
-      notifications.push({
-        id: `tx-${tx.publicReference}-${tx.status}`,
-        kind: "info",
-        title: "Payment processing",
-        body: `${amount} · ${detail} · ${tx.publicReference}`,
-        href: `/transactions/${encodeURIComponent(tx.publicReference)}`,
-        hrefLabel: "View transaction",
-        createdAt: tx.createdAt,
-      });
-    }
-  }
-
-  for (const key of apiKeyData) {
-    if (key.status !== "ACTIVE" || !key.expiresAt) continue;
-    const expiresAt = new Date(key.expiresAt);
-    const keyLabel = key.name?.trim() || key.keyId;
-    if (expiresAt.getTime() <= now.getTime()) {
-      notifications.push({
-        id: `key-${key.id}-expired`,
-        kind: "destructive",
-        title: "API key expired",
-        body: `${keyLabel} expired on ${formatDate(key.expiresAt) ?? "an earlier date"}. Create a new key to keep integrating.`,
-        href: "/integrations",
-        hrefLabel: "Manage API keys",
-        createdAt: key.expiresAt,
-      });
-    } else if (expiresAt.getTime() <= inThirtyDays.getTime()) {
-      notifications.push({
-        id: `key-${key.id}-expiring`,
-        kind: "warning",
-        title: "API key expiring soon",
-        body: `${keyLabel} expires on ${formatDate(key.expiresAt) ?? "soon"}.`,
-        href: "/integrations",
-        hrefLabel: "Manage API keys",
-        createdAt: key.expiresAt,
-      });
-    }
-  }
-
-  notifications.sort(
-    (a, b) =>
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
+  const notifications =
+    profile.status === "success"
+      ? buildNotifications(
+          profile.data,
+          transactions.status === "success" ? transactions.data.data : [],
+          apiKeys.status === "success" ? apiKeys.data : [],
+        )
+      : [];
 
   const readSet = new Set(readIds);
   const unreadCount = notifications.filter(
@@ -405,9 +145,7 @@ export function NotificationsPage() {
           variant="outline"
           size="sm"
           disabled={unreadCount === 0}
-          onClick={() =>
-            setReadIds(notifications.map((item) => item.id))
-          }
+          onClick={() => setReadIds(notifications.map((item) => item.id))}
         >
           Mark all read
         </Button>
@@ -454,7 +192,9 @@ export function NotificationsPage() {
                       {item.body}
                     </p>
                     <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <span>{formatDate(item.createdAt) ?? "Date unavailable"}</span>
+                      <span>
+                        {formatDate(item.createdAt) ?? "Date unavailable"}
+                      </span>
                       <DashboardLink
                         href={item.href}
                         className="font-medium text-primary underline-offset-4 hover:underline"
