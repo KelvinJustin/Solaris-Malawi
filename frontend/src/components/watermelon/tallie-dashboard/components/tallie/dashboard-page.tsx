@@ -254,23 +254,34 @@ export function DashboardPage() {
       profile.data.accountStatus !== "APPROVED" ? (
         <section
           role="status"
-          className="flex flex-col gap-3 border border-warning/30 bg-warning/10 px-4 py-4 sm:px-5 sm:py-5"
+          className="flex flex-col gap-4 border border-warning/40 bg-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <StatusPill status={profile.data.accountStatus} />
-            <DashboardLink
-              href="/verification"
-              className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+          <div className="flex items-start gap-4">
+            <span
+              aria-hidden="true"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning"
             >
-              View verification
-            </DashboardLink>
+              <StatusWarningIcon className="size-5" />
+            </span>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="font-semibold tracking-tight">
+                  Account not approved yet
+                </h2>
+                <StatusPill status={profile.data.accountStatus} />
+              </div>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {statusMeta(profile.data.accountStatus).summary} You can
+                create payment links once your account is approved.
+              </p>
+            </div>
           </div>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            {statusMeta(profile.data.accountStatus).summary}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            You can create payment links once your account is approved.
-          </p>
+          <DashboardLink
+            href="/verification"
+            className={buttonVariants({ size: "sm" })}
+          >
+            View verification
+          </DashboardLink>
         </section>
       ) : null}
 
