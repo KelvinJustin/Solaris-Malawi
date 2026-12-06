@@ -65,6 +65,7 @@ function NavItem({ item }: { item: NavigationItem }) {
     >
       <DashboardLink
         href={item.href}
+        aria-label={item.name}
         aria-current={isActive ? "page" : undefined}
         onClick={() => {
           if (isMobile) setOpenMobile(false);

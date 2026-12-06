@@ -64,7 +64,10 @@ describe("hosted checkout", () => {
     expect(screen.getByText("25.75 USDT")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Send the exact amount" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Payment confirmed" })).not.toBeInTheDocument();
-    expect(screen.getByText(/This page does not refresh payment status/)).toBeInTheDocument();
+    expect(screen.getByText(/Use the button below to check/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Check payment status" }),
+    ).toBeInTheDocument();
   });
 
   it("does not allow a duplicate attempt when the payment request outcome is unknown", async () => {
@@ -123,7 +126,10 @@ describe("hosted checkout", () => {
     await user.type(screen.getByLabelText("Mobile number"), "+265991234567");
     await user.click(screen.getByRole("button", { name: "Send payment prompt" }));
     expect(await screen.findByRole("heading", { name: "Check your phone" })).toBeInTheDocument();
-    expect(screen.getByText(/page will not update automatically/)).toBeInTheDocument();
+    expect(screen.getByText(/Use the button below to check again/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Check payment status" }),
+    ).toBeInTheDocument();
   });
 
   it("initiates a TNM Mpamba prompt with the TNM payment rail", async () => {
