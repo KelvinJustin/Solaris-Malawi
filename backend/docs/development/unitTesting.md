@@ -45,7 +45,9 @@ The backend tests follow a strict unit-test model:
 This is not a “just defined” suite. The tests are written to prove behavior under edge conditions such as:
 
 - duplicate emails or phone numbers during registration
-- wrong or expired OTP challenges
+- wrong or expired login OTP challenges
+- TOTP login challenges, setup expiry, and one-time recovery codes
+- invalid, expired, replayed, and atomically consumed email-verification links
 - idempotency-key collisions with conflicting payloads
 - callback signature mismatches and stale timestamps
 - expired checkout sessions
@@ -67,7 +69,7 @@ Covers merchant authentication and account lifecycle flows:
 - OTP challenge creation for first-factor login
 - invalid, expired, or exhausted login challenge handling
 - second-factor verification with attempt counting
-- email verification flow and atomic consumption of OTP codes
+- email-verification links: token hashing, expiry, replay prevention, and atomic consumption
 - logout revocation flow
 - soft-delete account handling
 - transaction-aware behavior for registration and account deletion
@@ -215,7 +217,7 @@ Validates the email transport configuration and outbound messages:
 
 - development SMTP setup
 - verification step on module init
-- verification-code emails
+- verification-link and login-code emails
 - login-code emails
 - invalid SMTP port handling
 - failure propagation and error handling

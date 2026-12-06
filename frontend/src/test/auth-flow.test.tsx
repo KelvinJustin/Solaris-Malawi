@@ -8,6 +8,23 @@ vi.mock("@/components/originkit/ui/hero-70/twist-ribbon", () => ({
   default: () => null,
 }));
 
+vi.mock("@simplewebauthn/browser", () => ({
+  browserSupportsWebAuthn: () => true,
+  startAuthentication: vi.fn().mockResolvedValue({
+    id: "credential-id",
+    rawId: "credential-id",
+    type: "public-key",
+    response: {
+      clientDataJSON: "client-data",
+      authenticatorData: "authenticator-data",
+      signature: "signature",
+      userHandle: "opaque-user-id",
+    },
+    clientExtensionResults: {},
+  }),
+  startRegistration: vi.fn(),
+}));
+
 installFakeApi();
 
 /** Fakes a merchant who is logged out until POST /auth/verify-login accepts the code 123456. */
@@ -16,7 +33,7 @@ function fakeTwoStepLogin() {
   routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
   routes["POST /v1/auth/login"] = (body) => {
     expect(body).toEqual({ email: "merchant@example.com", password: "secret123" });
-    return { status: 201, json: { message: "Login verification code sent", email: "merchant@example.com" } };
+    return { status: 201, json: { method: "EMAIL_OTP", message: "Login verification code sent", email: "merchant@example.com" } };
   };
   routes["POST /v1/auth/verify-login"] = (body) => {
     const { code } = body as { code: string };
@@ -125,6 +142,51 @@ describe("login (two steps)", () => {
     expect(calls.map((c) => c.key)).toEqual([ME, "POST /v1/auth/login"]);
   });
 
+  describe("TOTP login", () => {
+    it("uses the authenticator challenge instead of email OTP when the merchant has enabled 2FA", async () => {
+      let loggedIn = false;
+      routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
+      routes["POST /v1/auth/login"] = () => ({
+        status: 201,
+        json: { method: "TOTP", challengeToken: "a".repeat(43) },
+      });
+      routes["POST /v1/auth/verify-totp-login"] = (body) => {
+        expect(body).toEqual({ challengeToken: "a".repeat(43), code: "123456" });
+        loggedIn = true;
+        return { status: 200, json: { message: "Login successful" } };
+      };
+
+      renderApp("/login");
+      const user = await submitCredentials();
+      expect(await screen.findByRole("heading", { name: "Verify your identity" })).toBeInTheDocument();
+      await user.type(await screen.findByLabelText("Authenticator code"), "123456");
+      await user.click(screen.getByRole("button", { name: "Verify and log in" }));
+
+      expect(await screen.findByRole("heading", { name: "Three-Way Match Audit" })).toBeInTheDocument();
+      expect(calls.map((call) => call.key)).toEqual([
+        ME,
+        "POST /v1/auth/login",
+        "POST /v1/auth/verify-totp-login",
+        ME,
+      ]);
+      expect(calls.some((call) => call.key === "POST /v1/auth/verify-login")).toBe(false);
+    });
+
+    it("allows using a single-use recovery code instead", async () => {
+      routes[ME] = unauth;
+      routes["POST /v1/auth/login"] = () => ({
+        status: 201,
+        json: { method: "TOTP", challengeToken: "a".repeat(43) },
+      });
+      renderApp("/login");
+      const user = await submitCredentials();
+      await screen.findByRole("heading", { name: "Verify your identity" });
+      await user.click(screen.getByRole("button", { name: "Use a recovery code" }));
+      expect(screen.getByLabelText("Recovery code")).toBeInTheDocument();
+      expect(screen.getByPlaceholderText("ABCD-1234-EF56-7890")).toBeInTheDocument();
+    });
+  });
+
   it("step 2 verifies the code, then fetches /auth/me and lands on the dashboard", async () => {
     fakeTwoStepLogin();
     renderApp("/login");
@@ -161,7 +223,7 @@ describe("login (two steps)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
   });
 
-  it("sends an unverified merchant to the verify-email screen and emails a fresh code", async () => {
+  it("sends an unverified merchant to the verify-email screen and emails a fresh link", async () => {
     routes[ME] = unauth;
     routes["POST /v1/auth/login"] = () => ({
       status: 401,
@@ -169,13 +231,13 @@ describe("login (two steps)", () => {
     });
     routes["POST /v1/auth/resend-verification"] = (body) => {
       expect(body).toEqual({ email: "merchant@example.com" });
-      return { status: 200, json: { message: "If that account is awaiting verification, a new code has been sent" } };
+      return { status: 200, json: { message: "If that account is awaiting verification, a new verification link has been sent" } };
     };
     renderApp("/login");
     await submitCredentials();
-    expect(await screen.findByRole("heading", { name: "Verify your email" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("merchant@example.com");
-    expect(screen.getByText(/isn't verified yet/)).toBeInTheDocument();
+    expect(screen.getByText(/secure link/)).toBeInTheDocument();
     expect(calls.map((c) => c.key)).toContain("POST /v1/auth/resend-verification");
   });
 
@@ -188,7 +250,7 @@ describe("login (two steps)", () => {
     routes["POST /v1/auth/resend-verification"] = () => "network-error";
     renderApp("/login");
     await submitCredentials();
-    expect(await screen.findByRole("heading", { name: "Verify your email" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
   });
 
   it("explains a wrong or expired login code and stays on the code step", async () => {
@@ -230,6 +292,45 @@ describe("login (two steps)", () => {
   });
 });
 
+describe("passkey login", () => {
+  it("verifies a discoverable credential and restores the merchant session", async () => {
+    let loggedIn = false;
+    routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
+    routes["POST /v1/auth/passkeys/authentication/options"] = () => ({
+      status: 200,
+      json: {
+        challenge: "authentication-challenge",
+        rpId: "solaris.example",
+        userVerification: "required",
+      },
+    });
+    routes["POST /v1/auth/passkeys/authentication/verify"] = (body) => {
+      expect(body).toEqual({
+        response: expect.objectContaining({ id: "credential-id" }),
+      });
+      loggedIn = true;
+      return {
+        status: 200,
+        json: { message: "Login successful", redirectTo: "/home" },
+      };
+    };
+
+    renderApp("/login");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Use a passkey" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Three-Way Match Audit" }),
+    ).toBeInTheDocument();
+    expect(calls.map((call) => call.key)).toEqual([
+      ME,
+      "POST /v1/auth/passkeys/authentication/options",
+      "POST /v1/auth/passkeys/authentication/verify",
+      ME,
+    ]);
+  });
+});
+
 describe("register", () => {
   async function fillAndSubmit() {
     const user = userEvent.setup();
@@ -253,9 +354,10 @@ describe("register", () => {
     };
     renderApp("/register");
     await fillAndSubmit();
-    expect(await screen.findByRole("heading", { name: "Verify your email" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("merchant@example.com");
-    expect(screen.getByLabelText("Verification code")).toBeInTheDocument();
+    expect(screen.getByText(/We sent a secure link to finish setting up your account/)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("explains a duplicate email or phone (409)", async () => {
@@ -276,18 +378,111 @@ describe("register", () => {
 });
 
 describe("verify email", () => {
-  it("verifies the code, starts the session and lands on the dashboard", async () => {
+  const magicToken = "a".repeat(43);
+
+  it("continues an unverified login through a clicked magic link and the login OTP", async () => {
+    let emailVerified = false;
+    let loggedIn = false;
+    routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
+    routes["POST /v1/auth/login"] = (body) => {
+      expect(body).toEqual({
+        email: "merchant@example.com",
+        password: "secret123",
+      });
+      if (!emailVerified) {
+        return {
+          status: 401,
+          json: { message: "Please verify your email before logging in" },
+        };
+      }
+      return {
+        status: 201,
+        json: {
+          method: "EMAIL_OTP",
+          message: "Login verification code sent",
+          email: "merchant@example.com",
+        },
+      };
+    };
+    routes["POST /v1/auth/resend-verification"] = (body) => {
+      expect(body).toEqual({ email: "merchant@example.com" });
+      return {
+        status: 200,
+        json: {
+          message: "If that account is awaiting verification, a new verification link has been sent",
+        },
+      };
+    };
+    routes["POST /v1/auth/verify-email"] = (body) => {
+      expect(body).toEqual({ token: magicToken });
+      emailVerified = true;
+      return {
+        status: 201,
+        json: {
+          message: "Email verified successfully",
+          email: "merchant@example.com",
+          redirectTo: "/login",
+        },
+      };
+    };
+    routes["POST /v1/auth/verify-login"] = (body) => {
+      expect(body).toEqual({
+        email: "merchant@example.com",
+        code: "123456",
+      });
+      loggedIn = true;
+      return { status: 201, json: { message: "Login successful" } };
+    };
+
+    const router = renderApp("/login");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "merchant@example.com");
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    await router.navigate({ to: "/verify-email", search: { token: magicToken } });
+    expect(await screen.findByRole("button", { name: "Verify email" })).toBeInTheDocument();
+    expect(calls.filter((call) => call.key === "POST /v1/auth/verify-email")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
+
+    expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("merchant@example.com");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Log in to continue",
+    );
+
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await user.type(await screen.findByLabelText("Login code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify and log in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Three-Way Match Audit" }),
+    ).toBeInTheDocument();
+    expect(
+      calls.filter((call) => call.key === "POST /v1/auth/login"),
+    ).toHaveLength(2);
+  });
+
+  it("verifies a registration link, starts the session and lands on the dashboard", async () => {
     let loggedIn = false;
     routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
     routes["POST /v1/auth/verify-email"] = (body) => {
-      expect(body).toEqual({ email: "merchant@example.com", code: "654321" });
+      expect(body).toEqual({ token: magicToken });
       loggedIn = true; // the real server sets the HTTP-only cookie here
-      return { status: 201, json: { message: "Email verified successfully" } };
+      return {
+        status: 201,
+        json: {
+          message: "Email verified successfully",
+          email: "merchant@example.com",
+          redirectTo: "/home",
+        },
+      };
     };
-    renderApp("/verify-email?email=merchant%40example.com");
+    renderApp("/verify-email?token=" + magicToken);
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Verification code"), "654321");
-    await user.click(screen.getByRole("button", { name: "Verify email" }));
+    await user.click(await screen.findByRole("button", { name: "Verify email" }));
     expect(await screen.findByRole("heading", { name: "Three-Way Match Audit" })).toBeInTheDocument();
     expect(calls.map((c) => c.key)).toEqual([
       ME,
@@ -295,76 +490,90 @@ describe("verify email", () => {
       ME,
     ]);
     expect(calls[1]!.init?.credentials).toBe("include");
+    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ token: magicToken });
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
 
-  it("falls back to the login page (with a success note) if the session can't be confirmed after verifying", async () => {
+  it("returns to login with a success note if the registration session can't be confirmed", async () => {
     routes[ME] = unauth; // verification worked but /auth/me still answers 401
-    routes["POST /v1/auth/verify-email"] = () => ({ status: 201, json: { message: "Email verified successfully" } });
-    renderApp("/verify-email?email=merchant%40example.com");
+    routes["POST /v1/auth/verify-email"] = () => ({
+      status: 201,
+      json: {
+        message: "Email verified successfully",
+        email: "merchant@example.com",
+        redirectTo: "/home",
+      },
+    });
+    renderApp("/verify-email?token=" + magicToken);
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Verification code"), "654321");
-    await user.click(screen.getByRole("button", { name: "Verify email" }));
+    await user.click(await screen.findByRole("button", { name: "Verify email" }));
     expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Email verified");
   });
 
-  it("register -> emailed code -> dashboard, end to end", async () => {
+  it("register -> emailed magic link -> dashboard, end to end", async () => {
     let loggedIn = false;
     routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
     routes["POST /v1/auth/register"] = () => ({
       status: 201,
       json: { message: "Verification email sent", email: "merchant@example.com" },
     });
-    routes["POST /v1/auth/verify-email"] = () => {
+    routes["POST /v1/auth/verify-email"] = (body) => {
+      expect(body).toEqual({ token: magicToken });
       loggedIn = true;
-      return { status: 201, json: { message: "Email verified successfully" } };
+      return {
+        status: 201,
+        json: {
+          message: "Email verified successfully",
+          email: "merchant@example.com",
+          redirectTo: "/home",
+        },
+      };
     };
-    renderApp("/register");
+    const router = renderApp("/register");
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Business name"), "Example Business");
     await user.type(screen.getByLabelText("Email"), "merchant@example.com");
     await user.type(screen.getByLabelText("Phone number"), "+265 99 123 4567");
     await user.type(screen.getByLabelText("Password"), "ExamplePassword123!");
     await user.click(screen.getByRole("button", { name: "Sign up" }));
-    await user.type(await screen.findByLabelText("Verification code"), "654321");
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    await router.navigate({ to: "/verify-email", search: { token: magicToken } });
     await user.click(screen.getByRole("button", { name: "Verify email" }));
     expect(await screen.findByRole("heading", { name: "Three-Way Match Audit" })).toBeInTheDocument();
   });
 
-  it("explains a wrong or expired code (401)", async () => {
+  it("explains an invalid or expired link (401)", async () => {
     routes[ME] = unauth;
     routes["POST /v1/auth/verify-email"] = () => ({
       status: 401,
-      json: { message: "Invalid or expired verification code" },
+      json: { message: "Invalid or expired verification link" },
     });
-    renderApp("/verify-email?email=merchant%40example.com");
+    renderApp("/verify-email?token=" + magicToken);
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Verification code"), "111111");
-    await user.click(screen.getByRole("button", { name: "Verify email" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("wrong or has expired");
+    await user.click(await screen.findByRole("button", { name: "Verify email" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("invalid, expired, or already used");
   });
 
-  it("requests a new code, shows a neutral confirmation, and locks the button", async () => {
+  it("requests a new verification link and locks the resend button", async () => {
     routes[ME] = unauth;
     routes["POST /v1/auth/resend-verification"] = (body) => {
       expect(body).toEqual({ email: "merchant@example.com" });
-      return { status: 200, json: { message: "If that account is awaiting verification, a new code has been sent" } };
+      return { status: 200, json: { message: "If that account is awaiting verification, a new verification link has been sent" } };
     };
     renderApp("/verify-email?email=merchant%40example.com");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Send a new code" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("a new code is on its way");
-    expect(screen.getByRole("button", { name: "Send a new code" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("a new link has been sent");
+    expect(screen.getByRole("button", { name: "Send a new verification link" })).toBeDisabled();
   });
 
-  it("asks for an email before requesting a code", async () => {
+  it("does not render a verification code field", async () => {
     routes[ME] = unauth;
     renderApp("/verify-email");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Send a new code" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your email first");
-    expect(calls.map((c) => c.key)).toEqual([ME]);
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Verification code")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send a new verification link" })).not.toBeInTheDocument();
   });
 });

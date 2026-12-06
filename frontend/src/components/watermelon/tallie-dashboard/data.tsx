@@ -50,6 +50,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { name: "Integrations", href: "/integrations", icon: LinkIcon },
       { name: "Verification", href: "/verification", icon: ShieldCheckIcon },
+      { name: "Settings", href: "/settings", icon: GearIcon },
     ],
   },
 ];

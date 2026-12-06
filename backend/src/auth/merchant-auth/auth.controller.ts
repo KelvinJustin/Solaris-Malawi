@@ -6,7 +6,10 @@ import {
   Get, // HTTP GET method decorator.
   HttpCode, // Overrides the default HTTP status code a route returns.
   HttpStatus, // Enum of standard status codes (200, 201, 429...).
+  Param,
+  ParseUUIDPipe,
   Post, // HTTP POST method decorator.
+  Put,
   Req, // Injects the raw Express request object.
   Res, // Injects the raw Express response object.
   UseGuards, // Attaches guard classes that run BEFORE the route handler.
@@ -24,6 +27,16 @@ import { LoginAuthDto } from './dto/login-auth.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { VerifyLoginDto } from './dto/verify-login.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { PasskeyAuthenticationVerifyDto } from './dto/passkey-authentication-verify.dto.js';
+import { PasskeyRegistrationOptionsDto } from './dto/passkey-registration-options.dto.js';
+import { PasskeyRegistrationVerifyDto } from './dto/passkey-registration-verify.dto.js';
+import { ReauthenticatePasskeyDto } from './dto/reauthenticate-passkey.dto.js';
+import { TotpLoginDto } from './dto/totp-login.dto.js';
+import { TotpManagementDto } from './dto/totp-management.dto.js';
+import { TotpSetupDto } from './dto/totp-setup.dto.js';
+import { TotpVerifySetupDto } from './dto/totp-verify-setup.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { UpdateLoginAlertsDto } from './dto/update-login-alerts.dto.js';
 // Guards: JwtAuthGuard checks the JWT cookie; ArcjetGuard blocks bots/abuse.
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
@@ -90,11 +103,10 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
-  // POST /auth/login — step 1 of 2: validate email/password, then email
-  // a one-time login code to the merchant. No token is issued here yet.
+  // POST /auth/login — validate credentials and choose the configured second
+  // factor. No session token is issued until that factor is verified.
   @Post('login')
   login(@Body() dto: LoginAuthDto) {
-    // Delegate initial login validation and OTP dispatch to the authentication service.
     return this.authService.login(dto);
   }
 
@@ -105,10 +117,13 @@ export class AuthController {
   @Post('verify-login')
   async verifyLogin(
     @Body() dto: VerifyLoginDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     // Verify the one-time login code and generate an access token.
-    const result = await this.authService.verifyLogin(dto);
+    const result = await this.authService.verifyLogin(dto, {
+      userAgent: request.get('user-agent'),
+    });
     // Attach the newly generated JWT access token as an HTTP-only cookie on the response.
     response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
     // Return a success message confirming the login operation.
@@ -116,28 +131,181 @@ export class AuthController {
     return { message: 'Login successful', redirectTo: MERCHANT_HOME };
   }
 
-  // POST /auth/verify-email — final step of REGISTRATION: verify ownership of
-  // the email address with the emailed code. On success the merchant is signed
-  // in straight away (access_token cookie), so the frontend can send them to
-  // their home page.
-  // Caveat: if this endpoint is reached via a GET link in an email,
-  // corporate mail scanners pre-fetch links and may trip detectBot.
-  // That flow should use Arcjet's email-validation instead of bot rules.
+  @Post('verify-totp-login')
+  @HttpCode(HttpStatus.OK)
+  async verifyTotpLogin(
+    @Body() dto: TotpLoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.verifyTotpLogin(dto, {
+      userAgent: request.get('user-agent'),
+    });
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    return { message: 'Login successful', redirectTo: MERCHANT_HOME };
+  }
+
+  @Get('2fa/totp/status')
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  getTotpStatus(@CurrentUser() user: { userId: string }) {
+    return this.authService.getTotpStatus(user.userId);
+  }
+
+  @Post('password/change')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  changePassword(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(user.userId, dto);
+  }
+
+  @Get('notifications/login-alerts')
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  getLoginAlerts(@CurrentUser() user: { userId: string }) {
+    return this.authService.getLoginAlerts(user.userId);
+  }
+
+  @Put('notifications/login-alerts')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  updateLoginAlerts(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: UpdateLoginAlertsDto,
+  ) {
+    return this.authService.updateLoginAlerts(user.userId, dto);
+  }
+
+  @Post('2fa/totp/setup')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  startTotpSetup(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: TotpSetupDto,
+  ) {
+    return this.authService.startTotpSetup(user.userId, dto);
+  }
+
+  @Post('2fa/totp/verify-setup')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  verifyTotpSetup(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: TotpVerifySetupDto,
+  ) {
+    return this.authService.verifyTotpSetup(user.userId, dto);
+  }
+
+  @Post('2fa/totp/disable')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  disableTotp(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: TotpManagementDto,
+  ) {
+    return this.authService.disableTotp(user.userId, dto);
+  }
+
+  @Post('2fa/recovery-codes/regenerate')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  regenerateRecoveryCodes(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: TotpManagementDto,
+  ) {
+    return this.authService.regenerateRecoveryCodes(user.userId, dto);
+  }
+
+  // POST /auth/passkeys/authentication/options — start passwordless sign-in.
+  @Post('passkeys/authentication/options')
+  @HttpCode(HttpStatus.OK)
+  generatePasskeyAuthenticationOptions() {
+    return this.authService.generatePasskeyAuthenticationOptions();
+  }
+
+  // POST /auth/passkeys/authentication/verify — verify the assertion and issue
+  // the same HTTP-only session cookie used by password + email OTP login.
+  @Post('passkeys/authentication/verify')
+  @HttpCode(HttpStatus.OK)
+  async verifyPasskeyAuthentication(
+    @Body() dto: PasskeyAuthenticationVerifyDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.verifyPasskeyAuthentication(dto, {
+      userAgent: request.get('user-agent'),
+    });
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    return { message: 'Login successful', redirectTo: MERCHANT_HOME };
+  }
+
+  // GET /auth/passkeys — list credentials for the signed-in merchant.
+  @Get('passkeys')
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  listPasskeys(@CurrentUser() user: { userId: string }) {
+    return this.authService.listPasskeys(user.userId);
+  }
+
+  // POST /auth/passkeys/registration/options — require password re-entry
+  // before beginning passkey enrollment.
+  @Post('passkeys/registration/options')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  generatePasskeyRegistrationOptions(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: PasskeyRegistrationOptionsDto,
+  ) {
+    return this.authService.generatePasskeyRegistrationOptions(
+      user.userId,
+      dto,
+    );
+  }
+
+  @Post('passkeys/registration/verify')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  verifyPasskeyRegistration(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: PasskeyRegistrationVerifyDto,
+  ) {
+    return this.authService.verifyPasskeyRegistration(user.userId, dto);
+  }
+
+  @Delete('passkeys/:id')
+  @UseGuards(ArcjetGuard, JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  removePasskey(
+    @CurrentUser() user: { userId: string },
+    @Param('id', new ParseUUIDPipe()) passkeyId: string,
+    @Body() dto: ReauthenticatePasskeyDto,
+  ) {
+    return this.authService.removePasskey(user.userId, passkeyId, dto);
+  }
+
+  // POST /auth/verify-email — consume the single-use token after the user
+  // confirms on the frontend. The email link itself never mutates account state.
   @Post('verify-email')
   async verifyEmail(
     @Body() dto: VerifyEmailDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    // Verify the registration code, mark the email verified and mint a JWT.
+    // Verify the token and mark the email verified. A JWT is returned only
+    // when the link was issued during registration.
     const result = await this.authService.verifyEmail(dto);
-    // Start the session: the JWT travels only in the HTTP-only cookie.
-    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    if (result.accessToken) {
+      response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    }
     // The token itself is never returned in the body.
-    return { message: result.message, redirectTo: MERCHANT_HOME };
+    return {
+      message: result.message,
+      email: result.email,
+      redirectTo: result.continueToLogin ? '/login' : MERCHANT_HOME,
+    };
   }
 
-  // POST /auth/resend-verification — send a fresh email-verification code.
-  // Needed because register() cannot be called twice (409) and a code
+  // POST /auth/resend-verification — send a fresh email-verification link.
+  // Needed because register() cannot be called twice (409) and a link
   // expires after 10 minutes. Always answers with the same generic message.
   @Post('resend-verification')
   @HttpCode(HttpStatus.OK)

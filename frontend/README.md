@@ -38,7 +38,7 @@ The backend's `FRONTEND_URL` must exactly match this origin (e.g. `http://localh
 |---|---|---|
 | `/` | Logged-out | **Login** — main entry point. Logged-in merchants are redirected to `/home`. |
 | `/register` | Logged-out | Registration form, then on to `/verify-email`. |
-| `/verify-email` | Logged-out | Enter the emailed 6-digit code, or request a new one. |
+| `/verify-email` | Logged-out | Confirm an emailed single-use verification link, or request a replacement. |
 | `/home` | Logged-in | Account status pill, onboarding checklist, business details. Logged-out visitors are sent to `/`. |
 | `/payments` | Logged-in | Placeholder — payment history not yet built. |
 | `/profile` | Logged-in | Placeholder — profile form and document upload not yet built. |
@@ -58,8 +58,8 @@ Everything under `src/routes/_authed/` renders inside `AppShell` (`src/component
 
 - Every request uses `credentials: "include"` (`src/lib/api.ts`). No token is ever read or stored in JS.
 - On load the app calls `GET /auth/me` (`src/lib/auth.tsx`): 200 → logged in, 401 → logged out, network error → "Can't reach Solaris" with a retry button (not treated as an expired session).
-- **Login** is two steps: `POST /auth/login` (password, emails a code) → `POST /auth/verify-login` (code, server sets the HTTP-only cookie) → `GET /auth/me` for the identity.
-- **Register** does not log in; the merchant verifies their email (`POST /auth/verify-email`, `POST /auth/resend-verification`) and then logs in normally.
+- **Login** supports either discoverable passwordless passkeys or the existing two-step flow: `POST /auth/login` (password, emails a code) → `POST /auth/verify-login` (code, server sets the HTTP-only cookie) → `GET /auth/me` for the identity. Passkeys are enrolled and removed in Settings after current-password re-entry.
+- **Register** does not log in until the merchant opens and confirms the email-verification link (`POST /auth/verify-email`). Password login then uses email OTP unless authenticator TOTP is enabled.
 - **Logout** = `POST /auth/logout` (server revokes the token and clears the cookie); local state is cleared only after the server confirms.
 
 ---

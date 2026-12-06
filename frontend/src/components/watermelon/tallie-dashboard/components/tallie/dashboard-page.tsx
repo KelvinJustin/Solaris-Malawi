@@ -246,11 +246,11 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
       <section className="flex flex-col gap-5 border bg-card p-4 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-semibold tracking-tight text-primary">
             Overview
           </h2>
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             <Button
               size="sm"
               className="dark:bg-[#f1f0ee] dark:text-[#24211f] dark:hover:bg-[#e2e0dc]"

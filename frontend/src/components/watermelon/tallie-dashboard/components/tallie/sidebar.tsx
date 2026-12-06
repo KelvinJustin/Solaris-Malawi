@@ -7,12 +7,10 @@ import {
 import {
   QuestionIcon,
   SidebarCollapseIcon,
-  ToggleIcon,
   UserIcon,
 } from "./icons";
 import logo from "@/assets/logo.png";
 import { DashboardLink, useDashboardNavigation } from "./navigation";
-import { useTheme } from "./theme-provider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -116,25 +114,6 @@ function HelpItem() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </SidebarMenuItem>
-  );
-}
-
-function DarkModeItem() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
-  const label = isDark ? "Light Mode" : "Dark Mode";
-
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        tooltip={label}
-        className={menuButtonClassName}
-        onClick={() => setTheme(isDark ? "light" : "dark")}
-      >
-        <ToggleIcon pressed={isDark} />
-        <span>{label}</span>
-      </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
@@ -300,9 +279,8 @@ export function DashboardSidebar() {
 
       <SidebarFooter className="border-t border-sidebar-border px-3 py-3">
         <SidebarMenu className="gap-2">
-          <HelpItem />
-          <DarkModeItem />
           <ProfileItem />
+          <HelpItem />
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>

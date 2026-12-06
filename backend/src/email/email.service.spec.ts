@@ -100,12 +100,15 @@ describe('EmailService', () => {
     expect(mockTransporter.verify).toHaveBeenCalled();
   });
 
-  it('should send a verification email containing the OTP', async () => {
+  it('should send a verification email containing the magic link', async () => {
     mockTransporter.sendMail.mockResolvedValue({
       messageId: 'test-message-id',
     });
 
-    await service.sendVerificationCode('jane@example.com', '123456');
+    await service.sendVerificationLink(
+      'jane@example.com',
+      'https://solaris.example/verify-email?token=abc123',
+    );
 
     expect(mockBrevoEmailAdapter.send).not.toHaveBeenCalled();
     expect(mockTransporter.sendMail).toHaveBeenCalledWith(
@@ -113,12 +116,14 @@ describe('EmailService', () => {
         from: 'Solaris Malawi <no-reply@solaris.local>',
         to: 'jane@example.com',
         subject: 'Verify your Solaris email',
-        text: `Your Solaris verification code is 123456.
+        text: `Verify your Solaris email by opening this link:
 
-This code expires in 10 minutes.
+https://solaris.example/verify-email?token=abc123
 
-If you did not request this code, you can ignore this email.`,
-        html: expect.stringContaining('Verify your email'),
+This link expires in 10 minutes and can only be used once.
+
+If you did not request this link, you can ignore this email.`,
+        html: expect.stringContaining('https://solaris.example/verify-email?token=abc123'),
       }),
     );
   });
@@ -141,6 +146,27 @@ If you did not request this code, you can ignore this email.`,
 This code expires in 10 minutes.
 If you did not attempt to log in, secure your account.`,
         html: expect.stringContaining('Your login code'),
+      }),
+    );
+  });
+
+  it('should send a branded successful-login alert', async () => {
+    mockTransporter.sendMail.mockResolvedValue({
+      messageId: 'login-alert-message-id',
+    });
+    const signedInAt = new Date('2026-12-06T10:00:00.000Z');
+
+    await service.sendLoginAlert('jane@example.com', {
+      signedInAt,
+      userAgent: 'Solaris test browser',
+    });
+
+    expect(mockTransporter.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'jane@example.com',
+        subject: 'New sign-in to your Solaris account',
+        text: expect.stringContaining('Solaris test browser'),
+        html: expect.stringContaining('New sign-in detected'),
       }),
     );
   });
@@ -173,7 +199,10 @@ If you did not attempt to log in, secure your account.`,
     );
 
     await service.onModuleInit();
-    await service.sendVerificationCode('jane@example.com', '123456');
+    await service.sendVerificationLink(
+      'jane@example.com',
+      'https://solaris.example/verify-email?token=abc123',
+    );
 
     expect(mockTransporter.sendMail).not.toHaveBeenCalled();
     expect(mockBrevoEmailAdapter.send).toHaveBeenCalled();
@@ -185,7 +214,10 @@ If you did not attempt to log in, secure your account.`,
     mockBrevoEmailAdapter.send.mockRejectedValue(new Error('Brevo rejected request'));
 
     await expect(
-      service.sendVerificationCode('jane@example.com', '123456'),
+      service.sendVerificationLink(
+        'jane@example.com',
+        'https://solaris.example/verify-email?token=abc123',
+      ),
     ).rejects.toThrow('SMTP and Brevo email delivery both failed');
   });
 

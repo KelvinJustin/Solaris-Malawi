@@ -1,11 +1,8 @@
-import { IsEmail, IsString, Length, Matches } from 'class-validator';
+import { IsString, Length, Matches } from 'class-validator';
 
 export class VerifyEmailDto {
-  @IsEmail()
-  email!: string;
-
   @IsString()
-  @Length(6, 6)
-  @Matches(/^\d{6}$/)
-  code!: string;
+  @Length(43, 43)
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token!: string;
 }

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ConflictException,
   type INestApplication,
   ValidationPipe,
   ServiceUnavailableException,
@@ -13,6 +12,7 @@ import bcrypt from 'bcrypt';
 import { createHmac } from 'node:crypto';
 
 import { AuthService } from './auth.service.js';
+import { TotpService } from './totp.service.js';
 import { AuthController } from './auth.controller.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
 import request from 'supertest';
@@ -37,6 +37,25 @@ describe('AuthService', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
+    merchantTwoFactor: {
+      findUnique: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      upsert: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    merchantRecoveryCode: {
+      findFirst: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
+      createMany: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    totpLoginChallenge: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     merchantProfile: {
       create: vi.fn(),
       update: vi.fn(),
@@ -52,13 +71,21 @@ describe('AuthService', () => {
   };
 
   const email = {
-    sendVerificationCode: vi.fn(),
+    sendVerificationLink: vi.fn(),
     sendLoginCode: vi.fn(),
+    sendLoginAlert: vi.fn(),
+  };
+
+  const totp = {
+    createSetup: vi.fn(),
+    verifyCode: vi.fn(),
+    decryptSecret: vi.fn(),
   };
 
   const config = {
     getOrThrow: vi.fn((key: string) => {
       if (key === 'OTP_SECRET') return otpSecret;
+      if (key === 'FRONTEND_URL') return 'https://solaris.example';
       throw new Error(`Unexpected config key: ${key}`);
     }),
   };
@@ -69,6 +96,7 @@ describe('AuthService', () => {
     email: 'merchant@example.com',
     phone: '+265991234567',
     passwordHash: '',
+    loginAlertsEnabled: true,
     emailVerifiedAt: new Date('2026-01-01T00:00:00.000Z'),
     deletedAt: null,
     status: 'ACTIVE',
@@ -99,12 +127,14 @@ describe('AuthService', () => {
 
     config.getOrThrow.mockImplementation((key: string) => {
       if (key === 'OTP_SECRET') return otpSecret;
+      if (key === 'FRONTEND_URL') return 'https://solaris.example';
       throw new Error(`Unexpected config key: ${key}`);
     });
 
     jwt.signAsync.mockResolvedValue('signed-test-jwt');
-    email.sendVerificationCode.mockResolvedValue(undefined);
+    email.sendVerificationLink.mockResolvedValue(undefined);
     email.sendLoginCode.mockResolvedValue(undefined);
+    email.sendLoginAlert.mockResolvedValue(undefined);
 
     database.otpChallenge.updateMany.mockResolvedValue({ count: 1 });
     database.otpChallenge.update.mockResolvedValue({});
@@ -119,6 +149,7 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwt },
         { provide: EmailService, useValue: email },
         { provide: ConfigService, useValue: config },
+        { provide: TotpService, useValue: totp },
       ],
     }).compile();
 
@@ -190,6 +221,7 @@ describe('AuthService', () => {
       });
 
       expect(result).toEqual({
+        method: 'EMAIL_OTP',
         message: 'Login verification code sent',
         email: merchant.email,
       });
@@ -372,6 +404,10 @@ describe('AuthService', () => {
           jti: expect.any(String),
         }),
       );
+      expect(email.sendLoginAlert).toHaveBeenCalledWith(
+        merchant.email,
+        expect.objectContaining({ signedInAt: expect.any(Date) }),
+      );
     });
 
     it('does not issue a JWT if OTP consumption loses a race', async () => {
@@ -491,12 +527,14 @@ describe('AuthController email verification', () => {
     await app?.close();
   });
 
-  it('starts the session: sets the HttpOnly access_token cookie and never returns the token', async () => {
+  it('starts the registration session without returning the JWT', async () => {
     authService.verifyEmail.mockResolvedValue({
       message: 'Email verified successfully',
+      email: 'merchant@example.com',
+      continueToLogin: false,
       accessToken: 'signed.jwt.token',
     });
-    const dto = { email: 'merchant@example.com', code: '123456' };
+    const dto = { token: 'a'.repeat(43) };
 
     const response = await request(app.getHttpServer())
       .post('/auth/verify-email')
@@ -505,6 +543,7 @@ describe('AuthController email verification', () => {
 
     expect(response.body).toEqual({
       message: 'Email verified successfully',
+      email: 'merchant@example.com',
       redirectTo: '/home',
     });
     const cookies = response.headers['set-cookie'] as unknown as string[];
@@ -512,6 +551,140 @@ describe('AuthController email verification', () => {
     expect(cookies[0]).toContain('access_token=signed.jwt.token');
     expect(cookies[0]).toContain('HttpOnly');
     expect(authService.verifyEmail).toHaveBeenCalledWith(dto);
+  });
+
+  it('does not set a session cookie for login-origin verification', async () => {
+    authService.verifyEmail.mockResolvedValue({
+      message: 'Email verified successfully',
+      email: 'merchant@example.com',
+      continueToLogin: true,
+    });
+    const dto = { token: 'a'.repeat(43) };
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/verify-email')
+      .send(dto)
+      .expect(201);
+
+    expect(response.body).toEqual({
+      message: 'Email verified successfully',
+      email: 'merchant@example.com',
+      redirectTo: '/login',
+    });
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(authService.verifyEmail).toHaveBeenCalledWith(dto);
+  });
+});
+
+describe('AuthController passkey login', () => {
+  let app: INestApplication;
+  const authService = { verifyPasskeyAuthentication: vi.fn() };
+
+  beforeEach(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [{ provide: AuthService, useValue: authService }],
+    })
+      .overrideGuard(ArcjetGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = module.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app?.close();
+  });
+
+  it('sets the session cookie without returning the JWT', async () => {
+    authService.verifyPasskeyAuthentication.mockResolvedValue({
+      accessToken: 'signed.passkey.jwt',
+    });
+    const dto = {
+      response: {
+        id: 'credential-id',
+        rawId: 'credential-id',
+        type: 'public-key',
+        response: {
+          clientDataJSON: 'client-data',
+          authenticatorData: 'authenticator-data',
+          signature: 'signature',
+          userHandle: 'opaque-user-id',
+        },
+        clientExtensionResults: {},
+      },
+    };
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/passkeys/authentication/verify')
+      .send(dto)
+      .set('User-Agent', 'Solaris test browser')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      message: 'Login successful',
+      redirectTo: '/home',
+    });
+    const cookies = response.headers['set-cookie'] as unknown as string[];
+    expect(cookies[0]).toContain('access_token=signed.passkey.jwt');
+    expect(cookies[0]).toContain('HttpOnly');
+    expect(authService.verifyPasskeyAuthentication).toHaveBeenCalledWith(
+      expect.objectContaining({ response: expect.objectContaining(dto.response) }),
+      { userAgent: 'Solaris test browser' },
+    );
+  });
+});
+
+describe('AuthController TOTP login', () => {
+  let app: INestApplication;
+  const authService = { verifyTotpLogin: vi.fn() };
+
+  beforeEach(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [{ provide: AuthService, useValue: authService }],
+    })
+      .overrideGuard(ArcjetGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = module.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app?.close();
+  });
+
+  it('sets the session cookie after second-factor verification', async () => {
+    authService.verifyTotpLogin.mockResolvedValue({
+      accessToken: 'signed.totp.jwt',
+    });
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/verify-totp-login')
+      .send({ challengeToken: 'a'.repeat(43), code: '123456' })
+      .set('User-Agent', 'Solaris test browser')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      message: 'Login successful',
+      redirectTo: '/home',
+    });
+    const cookies = response.headers['set-cookie'] as unknown as string[];
+    expect(cookies[0]).toContain('access_token=signed.totp.jwt');
+    expect(cookies[0]).toContain('HttpOnly');
+    expect(authService.verifyTotpLogin).toHaveBeenCalledWith({
+      challengeToken: 'a'.repeat(43),
+      code: '123456',
+    }, { userAgent: 'Solaris test browser' });
   });
 });
 

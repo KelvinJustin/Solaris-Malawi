@@ -30,18 +30,18 @@ Brevo delivery uses `POST https://api.brevo.com/v3/smtp/email` over HTTPS (port 
 
 `EmailService` currently sends:
 
-- Registration email verification codes, valid for 10 minutes.
+- Registration email verification links, valid for 10 minutes and single-use.
 - Login second-factor codes, valid for 10 minutes.
 
-OTP messages include a responsive, table-based HTML template with inline styles and a matching plain-text alternative. The template uses Solaris charcoal and warm orange colors and does not load external assets. The service reuses a single transporter and exposes a generic `sendEmail(to, subject, text)` method plus the two OTP-specific methods.
+Messages include responsive, table-based HTML templates with inline styles and matching plain-text alternatives. The templates use Solaris charcoal and warm orange colors and do not load external assets. Verification tokens are random and only their SHA-256 digests are stored. The service reuses a single transporter and exposes a generic `sendEmail(to, subject, text)` method plus verification-link and login-OTP methods.
 
 ## Failure behavior
 
 Email send failures are handled differently by each auth flow:
 
-- **Registration:** the merchant, initial profile, and verification challenge are committed before email is sent. If send fails, the request returns `503 Service Unavailable`; the account remains created and the user may request a new verification email.
+- **Registration:** the merchant, initial profile, and verification-token digest are committed before email is sent. If send fails, the request returns `503 Service Unavailable`; the account remains created and the user may request a new verification link.
 - **Login:** the login challenge is created before email send. If delivery fails, the challenge is marked consumed and the request returns `503`.
-- **Resend verification:** a delivery failure is surfaced by the auth service; the API does not claim delivery succeeded.
+- **Resend verification:** a delivery failure consumes the new token and is surfaced by the auth service; the API does not claim delivery succeeded.
 
 There is no automatic retry, background queue, or delivery-status tracking. A `503` during registration does not mean the database transaction rolled back.
 
@@ -63,7 +63,6 @@ The unit tests in `src/email/email.service.spec.ts` mock Nodemailer and the Brev
 
 Not implemented:
 
-- HTML templates.
 - Retry/backoff or an email queue.
 - Delivery/bounce tracking.
 - Approval, settlement, payment receipt, password-reset, or other notification types.

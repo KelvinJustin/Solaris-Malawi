@@ -1,27 +1,35 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Mail } from "lucide-react";
-import { AuthLayout, Field, FormMessage } from "@/components/AuthLayout";
+import { AuthLayout, FormMessage } from "@/components/AuthLayout";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
 
-// Reached from registration (?email=...) or from a login attempt on an unverified account (&reason=unverified).
 export const Route = createFileRoute("/_guest/verify-email")({
-  validateSearch: (search: Record<string, unknown>): { email?: string; reason?: "unverified" } => ({
-    ...(typeof search.email === "string" && search.email ? { email: search.email } : {}),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { email?: string; reason?: "unverified"; token?: string } => ({
+    ...(typeof search.email === "string" && search.email.trim()
+      ? { email: search.email.trim() }
+      : {}),
     ...(search.reason === "unverified" ? { reason: "unverified" as const } : {}),
+    ...(typeof search.token === "string" ? { token: search.token } : {}),
   }),
-  head: () => ({ meta: [{ title: "Verify email | Solaris" }] }),
+  head: () => ({
+    meta: [
+      { title: "Verify email | Solaris" },
+      { name: "referrer", content: "no-referrer" },
+    ],
+  }),
   component: VerifyEmail,
 });
 
 function verifyErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    // Also what the backend answers for an already-verified account, so mention logging in.
     if (err.status === 401)
-      return "That code is wrong or has expired. Request a new one below. If you already verified, log in instead.";
-    if (err.status === 400) return "Enter your email and the 6-digit code from the email.";
+      return "This verification link is invalid, expired, or already used. Log in to request a new one.";
+    if (err.status === 400) return "This verification link is incomplete. Request a new one from login.";
   }
   return genericErrorMessage(err);
 }
@@ -29,26 +37,44 @@ function verifyErrorMessage(err: unknown): string {
 function VerifyEmail() {
   const { verifyEmail, resendVerification } = useAuth();
   const navigate = useNavigate();
-  const { email: emailFromSearch, reason } = Route.useSearch();
-  const email = emailFromSearch ?? "";
+  const { email: emailFromSearch, reason, token: tokenFromSearch } = Route.useSearch();
+  const [token, setToken] = useState(tokenFromSearch ?? "");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // The backend allows one new code per minute and answers identically either way, so lock the button after a send.
   const [resent, setResent] = useState(false);
+
+  useEffect(() => {
+    if (!tokenFromSearch) return;
+
+    setToken(tokenFromSearch);
+    void navigate({
+      to: "/verify-email",
+      search: (previous) => {
+        const cleanedSearch = { ...previous };
+        delete cleanedSearch.token;
+        return cleanedSearch;
+      },
+      replace: true,
+    });
+  }, [navigate, tokenFromSearch]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code")).trim();
     setError(null);
     setNotice(null);
     setSubmitting(true);
     try {
-      const signedIn = await verifyEmail(email.trim(), code);
-      // A correct code verifies the email AND starts the session: straight to the dashboard.
-      // Only if the session couldn't be confirmed do we fall back to the login page.
-      if (signedIn) await navigate({ to: "/dashboard", replace: true });
-      else await navigate({ to: "/login", search: { verified: true }, replace: true });
+      const result = await verifyEmail(token);
+      if (result.signedIn) {
+        await navigate({ to: "/dashboard", replace: true });
+      } else {
+        await navigate({
+          to: "/login",
+          search: { verified: true, email: result.email },
+          replace: true,
+        });
+      }
     } catch (err) {
       setError(verifyErrorMessage(err));
       setSubmitting(false);
@@ -56,16 +82,16 @@ function VerifyEmail() {
   }
 
   async function onResend() {
-    if (!email.trim()) {
-      setError("Enter your email first, then request a new code.");
+    if (!emailFromSearch) {
+      setError("Enter your email on the login page to request a new verification link.");
       return;
     }
     setError(null);
     setNotice(null);
     setSubmitting(true);
     try {
-      await resendVerification(email.trim());
-      setNotice("If that account is awaiting verification, a new code is on its way. Older codes no longer work.");
+      await resendVerification(emailFromSearch);
+      setNotice("If that account is awaiting verification, a new link has been sent. You'll log in after confirming it.");
       setResent(true);
       window.setTimeout(() => setResent(false), 60_000);
     } catch (err) {
@@ -79,54 +105,50 @@ function VerifyEmail() {
     }
   }
 
+  const hasToken = Boolean(token);
+
   return (
     <AuthLayout
-      title="Verify your email"
+      title={hasToken ? "Verify your email" : "Check your email"}
       subtitle={
-        reason === "unverified"
-          ? "Your email isn't verified yet. Enter the 6-digit code we sent you, or request a new one."
-          : "Enter the 6-digit code we emailed you to finish creating your account and go to your dashboard."
+        hasToken
+          ? "Your secure link is ready. Confirm below to verify this email address."
+          : reason === "unverified"
+            ? "We sent a secure link to confirm your email. After verifying, return to login to receive your sign-in code."
+            : "We sent a secure link to finish setting up your account. Open it to verify your email."
       }
     >
-      <form className="space-y-4" onSubmit={onSubmit}>
-        {notice && !error ? <FormMessage kind="success">{notice}</FormMessage> : null}
-        {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-        <div className="auth-layout__field" role="group" aria-labelledby="verification-email-label">
+      {notice && !error ? <FormMessage kind="success">{notice}</FormMessage> : null}
+      {error ? <FormMessage kind="error">{error}</FormMessage> : null}
+      {emailFromSearch ? (
+        <div className="auth-layout__field mt-4" role="group" aria-labelledby="verification-email-label">
           <span id="verification-email-label" className="auth-layout__field-label">
             Email
           </span>
           <div className="auth-layout__display-control">
             <Mail className="auth-layout__field-icon" aria-hidden="true" size={18} strokeWidth={1.8} />
-            <span className="auth-layout__display-value">{email || "No email address provided"}</span>
+            <span className="auth-layout__display-value">{emailFromSearch}</span>
           </div>
         </div>
-        <Field
-          label="Verification code"
-          mode="otp"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          placeholder="123456"
-          pattern="\d{6}"
-          maxLength={6}
-          required
-          autoFocus={Boolean(emailFromSearch)}
-        />
-        <div className="flex justify-center">
+      ) : null}
+      {hasToken ? (
+        <form className="mt-5 flex justify-center" onSubmit={onSubmit}>
           <button type="submit" className="btn-solid disabled:opacity-60" disabled={submitting}>
             {submitting ? "Verifying…" : "Verify email"}
           </button>
-        </div>
-      </form>
+        </form>
+      ) : null}
       <div className="mt-6 flex flex-col items-center gap-2 text-sm text-muted-foreground">
-        <button
-          type="button"
-          onClick={onResend}
-          disabled={submitting || resent}
-          className="font-semibold text-foreground underline underline-offset-4 disabled:opacity-60"
-        >
-          Send a new code
-        </button>
+        {emailFromSearch ? (
+          <button
+            type="button"
+            onClick={onResend}
+            disabled={submitting || resent}
+            className="font-semibold text-foreground underline underline-offset-4 disabled:opacity-60"
+          >
+            Send a new verification link
+          </button>
+        ) : null}
         <Link to="/login" className="underline underline-offset-4">
           Back to log in
         </Link>

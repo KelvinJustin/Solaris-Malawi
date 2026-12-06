@@ -8,6 +8,7 @@ import { EmailModule } from '../../email/email.module.js';
 
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { TotpService } from './totp.service.js';
 import { JwtStrategy } from './jwt/jwt.strategy.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
 
@@ -27,7 +28,7 @@ import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, ArcjetGuard],
+  providers: [AuthService, TotpService, JwtStrategy, ArcjetGuard],
   exports: [AuthService],
 })
 export class AuthModule {}

@@ -38,7 +38,7 @@ Merchant and admin authentication use separate HTTP-only cookies; JWTs are not r
 
 ## Request sequence
 
-1. Register a merchant, verify the email OTP, then use merchant login and login OTP verification for subsequent sessions.
+1. Register a merchant, open and confirm the email magic link, then use merchant login and the returned second-factor method for subsequent sessions. Login uses email OTP unless authenticator TOTP is enabled.
 2. Complete the merchant profile and required document uploads, then submit it for review.
 3. An admin reviews the application. The merchant must be approved before creating payment transactions.
 4. Create a transaction, open its checkout URL, and initiate the payment there.
@@ -66,7 +66,7 @@ message: solaris API is working
 
 ### Merchant Register — `POST /v1/auth/register`
 
-Creates a merchant account, creates its initial profile, and sends an email-verification code. Public; Arcjet-protected.
+Creates a merchant account, creates its initial profile, and sends an email-verification link. Public; Arcjet-protected.
 
 **Input — JSON:**
 
@@ -92,31 +92,31 @@ Creates a merchant account, creates its initial profile, and sends an email-veri
 
 ### Verify Merchant Email — `POST /v1/auth/verify-email`
 
-Verifies the registration OTP and starts a merchant session. Public; Arcjet-protected. The OTP is delivered to the registered email. The response sets the HTTP-only `access_token` cookie; it does not return the JWT in JSON.
+Consumes the single-use token from the email-verification link and starts a merchant session for initial registration links. Public; Arcjet-protected. Opening the frontend URL does not consume the token; the user confirms on the page, which then sends this POST. The response sets the HTTP-only `access_token` cookie for initial registration links and never returns the JWT in JSON. Resent links verify the address without starting a session.
 
 **Input — JSON:**
 
 ```json
 {
-  "email": "jane@example.com",
-  "code": "598182"
+  "token": "base64url-encoded-random-token"
 }
 ```
 
-`code` must be exactly six digits.
+The token is random, single-use, expires after 10 minutes, and is stored only as a SHA-256 digest.
 
 **Successful response — `201`:**
 
 ```json
 {
   "message": "Email verified successfully",
+  "email": "jane@example.com",
   "redirectTo": "/home"
 }
 ```
 
 ### Merchant Login — `POST /v1/auth/login`
 
-Checks the merchant password and sends a one-time login code. This is the first step of login; it does not create a session yet. Public; Arcjet-protected.
+Checks the merchant password and starts the configured second-factor challenge. This is the first step of login; it does not create a session yet. Public; Arcjet-protected.
 
 **Input — JSON:**
 
@@ -127,16 +127,26 @@ Checks the merchant password and sends a one-time login code. This is the first 
 }
 ```
 
-**Successful response — `201`:**
+**Successful email-OTP response — `201`:**
 
 ```json
 {
+  "method": "EMAIL_OTP",
   "message": "Login verification code sent",
   "email": "jane@example.com"
 }
 ```
 
-### Verify Merchant Login OTP — `POST /v1/auth/verify-login`
+When authenticator TOTP is enabled, login does not send an email and instead returns:
+
+```json
+{
+  "method": "TOTP",
+  "challengeToken": "short-lived-random-challenge"
+}
+```
+
+### Verify Merchant Email Login OTP — `POST /v1/auth/verify-login`
 
 Verifies the login code and starts a merchant session. Public; Arcjet-protected. The response sets the HTTP-only `access_token` cookie.
 
@@ -158,9 +168,43 @@ Verifies the login code and starts a merchant session. Public; Arcjet-protected.
 }
 ```
 
+### Verify Merchant TOTP Login — `POST /v1/auth/verify-totp-login`
+
+Completes a TOTP login using the challenge returned by `POST /v1/auth/login`. `code` can be a six-digit authenticator code or an unused recovery code. The response sets the HTTP-only `access_token` cookie.
+
+**Input — JSON:**
+
+```json
+{
+  "challengeToken": "short-lived-random-challenge",
+  "code": "123456"
+}
+```
+
+**Successful response — `200`:**
+
+```json
+{
+  "message": "Login successful",
+  "redirectTo": "/home"
+}
+```
+
+### Configure Merchant Authenticator TOTP
+
+Authenticated merchants can use:
+
+- `GET /v1/auth/2fa/totp/status` to read status.
+- `POST /v1/auth/2fa/totp/setup` with the current password to receive a QR data URL, manual setup key, and expiry.
+- `POST /v1/auth/2fa/totp/verify-setup` with a six-digit authenticator `code` to enable TOTP and receive one-time recovery codes.
+- `POST /v1/auth/2fa/totp/disable` with the current `password` and a fresh TOTP `code` to disable it.
+- `POST /v1/auth/2fa/recovery-codes/regenerate` with the current `password` and a fresh TOTP `code` to replace recovery codes.
+
+TOTP enrollment secrets are encrypted using `TOTP_ENCRYPTION_KEY`. Set the same stable 32-byte Base64 key on every backend instance; do not rotate it without re-encrypting existing secrets. QR/manual secrets and recovery codes are returned only during setup or regeneration.
+
 ### Resend Email Verification — `POST /v1/auth/resend-verification`
 
-Requests a replacement email-verification code. Public; Arcjet-protected. The response is intentionally generic whether or not the address belongs to an unverified merchant. A resend is subject to a one-minute cooldown.
+Requests a replacement email-verification link. Public; Arcjet-protected. The response is intentionally generic whether or not the address belongs to an unverified merchant. A resend is subject to a one-minute cooldown. Resent links always return the user to login after confirmation and never create a session.
 
 **Input — JSON:**
 
@@ -174,7 +218,7 @@ Requests a replacement email-verification code. Public; Arcjet-protected. The re
 
 ```json
 {
-  "message": "If that account is awaiting verification, a new code has been sent"
+  "message": "If that account is awaiting verification, a new verification link has been sent"
 }
 ```
 

@@ -5,7 +5,12 @@ import {
     BrevoEmailAdapter,
     type EmailMessage,
 } from './brevo-email.adapter.js';
-import { renderOtpEmail } from './email-template.js';
+import {
+    renderLoginAlertEmail,
+    renderOtpEmail,
+    renderVerificationEmail,
+} from './email-template.js';
+import type { LoginAlertEmailOptions } from './email-template.js';
 
 @Injectable()
 export class EmailService implements OnModuleInit {
@@ -135,18 +140,20 @@ export class EmailService implements OnModuleInit {
         }
     }
 
-    async sendVerificationCode(to: string, code: string) {
-        const text = `Your Solaris verification code is ${code}.
+    async sendVerificationLink(to: string, verificationUrl: string) {
+        const text = `Verify your Solaris email by opening this link:
 
-This code expires in 10 minutes.
+${verificationUrl}
 
-If you did not request this code, you can ignore this email.`;
+This link expires in 10 minutes and can only be used once.
+
+If you did not request this link, you can ignore this email.`;
 
         return this.sendEmail(
             to,
             'Verify your Solaris email',
             text,
-            renderOtpEmail({ kind: 'verification', code }),
+            renderVerificationEmail({ verificationUrl }),
         );
     }
 
@@ -161,6 +168,26 @@ If you did not attempt to log in, secure your account.`;
             'Your Solaris login verification code',
             text,
             renderOtpEmail({ kind: 'login', code }),
+        );
+    }
+
+    async sendLoginAlert(to: string, details: LoginAlertEmailOptions) {
+        const text = `A successful sign-in was just completed to your Solaris account.
+
+Time: ${details.signedInAt.toLocaleString('en-MW', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'Africa/Blantyre',
+        })}
+Browser or device: ${details.userAgent || 'Not available'}
+
+If this was not you, change your password and review your account security settings.`;
+
+        return this.sendEmail(
+            to,
+            'New sign-in to your Solaris account',
+            text,
+            renderLoginAlertEmail(details),
         );
     }
 

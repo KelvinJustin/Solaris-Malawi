@@ -27,6 +27,7 @@ import {
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
 import { DashboardLink, useDashboardNavigation } from "./navigation";
+import { cn } from "@/lib/utils";
 
 export function DashboardTopbar() {
   const { merchant, logout } = useAuth();
@@ -155,9 +156,9 @@ export function DashboardTopbar() {
           <div className="flex shrink-0 items-center gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon-lg"
-              className="size-8.5 rounded-lg md:hidden"
+              className="size-10 rounded-lg text-muted-foreground hover:bg-transparent hover:text-foreground md:hidden"
               aria-label="Open search"
               onClick={openMobileSearch}
             >
@@ -167,20 +168,22 @@ export function DashboardTopbar() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 type="button"
-                className={buttonVariants({
-                  variant: "ghost",
-                  className:
-                    "account-menu-trigger h-12 gap-2 rounded-full border border-primary bg-card px-1 py-1 hover:bg-muted aria-expanded:bg-muted data-open:[&>svg]:rotate-180 [&_svg]:size-4",
-                })}
+                className={cn(
+                  buttonVariants({
+                    variant: "ghost",
+                    className:
+                      "account-menu-trigger h-12 gap-2 rounded-full border bg-card px-2.5 py-1 hover:bg-muted aria-expanded:bg-muted [&_svg]:size-4",
+                  }),
+                )}
                 aria-label="Account menu"
               >
                 <span
                   aria-hidden="true"
-                  className="flex size-8.5 items-center justify-center rounded-full border border-border bg-primary/10 text-xs font-semibold text-primary"
+                  className="flex size-8.5 items-center justify-center rounded-full border border-border bg-muted text-xs font-semibold text-muted-foreground"
                 >
                   {initials}
                 </span>
-                <CaretDownIcon className="hidden transition-transform md:block" />
+                <CaretDownIcon className="hidden md:block" />
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"

@@ -40,7 +40,7 @@ function Register() {
         // Backend validates a Malawi number; spaces from "+265 99 123 4567" are just noise.
         phone: String(form.get("phone")).replace(/[\s-]/g, ""),
       });
-      // Registration doesn't start a session. The backend emailed a 6-digit code: collect it next.
+      // Registration doesn't start a session until the user opens the verification link.
       await navigate({ to: "/verify-email", search: { email } });
     } catch (err) {
       setError(registerErrorMessage(err));

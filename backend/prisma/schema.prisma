@@ -17,8 +17,12 @@ datasource db {
 
 // Defines the intended use case for a generated One-Time Password (OTP).
 enum OtpPurpose {
-  EMAIL_VERIFICATION
   LOGIN
+}
+
+enum WebAuthnChallengeType {
+  REGISTRATION
+  AUTHENTICATION
 }
 
 // Tracks the lifecycle and compliance approval stage of a merchant account.
@@ -254,6 +258,7 @@ model Merchant {
   name            String
   email           String    @unique
   passwordHash    String
+  loginAlertsEnabled Boolean @default(true)
   phone           String    @unique
   pinHash         String?
   emailVerifiedAt DateTime?
@@ -261,14 +266,20 @@ model Merchant {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  otpChallenges       OtpChallenge[]
-  revokedTokens       RevokedToken[]
-  profile             MerchantProfile?
-  ledger              MerchantLedger?
-  paymentTransactions PaymentTransaction[]
-  feePolicies         FeePolicy[]
-  ledgerAccounts      LedgerAccount[]
-  apiKeys             MerchantApiKey[]
+  otpChallenges              OtpChallenge[]
+  emailVerificationTokens    EmailVerificationToken[]
+  twoFactor                  MerchantTwoFactor?
+  recoveryCodes              MerchantRecoveryCode[]
+  totpLoginChallenges        TotpLoginChallenge[]
+  passkeys                   MerchantPasskey[]
+  webAuthnChallenges         WebAuthnChallenge[]
+  revokedTokens              RevokedToken[]
+  profile                    MerchantProfile?
+  ledger                     MerchantLedger?
+  paymentTransactions        PaymentTransaction[]
+  feePolicies                FeePolicy[]
+  ledgerAccounts             LedgerAccount[]
+  apiKeys                    MerchantApiKey[]
 
   @@map("merchants")
 }
@@ -438,7 +449,7 @@ model Admin {
   @@map("admins")
 }
 
-// Manages short-lived verification and authentication OTP challenges for merchants.
+// Stores short-lived OTP challenges for merchant login.
 model OtpChallenge {
   id         String     @id @default(uuid()) @db.Uuid
   merchantId String     @db.Uuid
@@ -455,6 +466,110 @@ model OtpChallenge {
   @@index([merchantId, purpose, consumedAt])
   @@index([expiresAt])
   @@map("otp_challenges")
+}
+
+model MerchantTwoFactor {
+  merchantId       String    @id @db.Uuid
+  enabled          Boolean   @default(false)
+  secretCiphertext String?
+  secretIv         String?
+  secretAuthTag    String?
+  setupExpiresAt   DateTime?
+  setupAttempts    Int       @default(0)
+  confirmedAt      DateTime?
+  lastUsedStep     BigInt?
+  failedAttempts   Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@map("merchant_two_factors")
+}
+
+model MerchantRecoveryCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  merchantId String    @db.Uuid
+  codeHash   String    @unique @db.VarChar(64)
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, usedAt])
+  @@map("merchant_recovery_codes")
+}
+
+model TotpLoginChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  merchantId String    @db.Uuid
+  tokenHash  String    @unique @db.VarChar(64)
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, consumedAt])
+  @@index([expiresAt])
+  @@map("totp_login_challenges")
+}
+
+// Stores digests of single-use links that prove merchant email ownership.
+model EmailVerificationToken {
+  id              String    @id @default(uuid()) @db.Uuid
+  merchantId      String    @db.Uuid
+  tokenHash       String    @unique
+  expiresAt       DateTime
+  continueToLogin Boolean   @default(false)
+  consumedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, createdAt])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
+}
+
+model MerchantPasskey {
+  id              String   @id @default(uuid()) @db.Uuid
+  merchantId      String   @db.Uuid
+  credentialId    String   @unique
+  webauthnUserId  String   @db.VarChar(64)
+  publicKey       Bytes
+  counter         BigInt   @default(0)
+  transports      String[] @default([])
+  deviceType      String   @db.VarChar(32)
+  backedUp        Boolean  @default(false)
+  name            String   @default("Passkey")
+  lastUsedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, createdAt])
+  @@map("merchant_passkeys")
+}
+
+model WebAuthnChallenge {
+  id             String                @id @default(uuid()) @db.Uuid
+  challenge      String                @unique
+  merchantId     String?               @db.Uuid
+  webauthnUserId String?               @db.VarChar(64)
+  type           WebAuthnChallengeType
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime              @default(now())
+
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, type, createdAt])
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
 }
 
 // Blacklist store for revoked merchant JWT refresh/access tokens (identified by jti).

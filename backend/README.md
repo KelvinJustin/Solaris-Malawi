@@ -13,7 +13,7 @@ The **Solaris Malawi Backend** is a NestJS 12 modular monolith providing a payme
 ## Current Status & Capabilities
 
 ### Implemented
-- **Merchant Auth:** Registration, HMAC-based OTP verification, 2FA login, logout, and JWT session handling via HTTP-only cookies.
+- **Merchant Auth:** Registration with single-use email-verification links, passwordless passkeys, password + email-OTP fallback, logout, and JWT session handling via HTTP-only cookies.
 - **Separated Auth Features:** Merchant and admin authentication are grouped under `src/auth/merchant-auth/` and `src/auth/admin-auth/`; their API routes remain `/v1/auth/*` and `/v1/admin-auth/*`.
 - **Merchant Profiles & KYC:** Profile creation/updates across business types (`INDIVIDUAL`, `SOLE_TRADER`, `PARTNERSHIP`, `LIMITED_COMPANY`, `NGO`), document upload via signed S3-compatible URLs (MinIO locally; Cloudflare R2 in production), and status lifecycle (`PENDING_SUBMISSION`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `SUSPENDED`).
 - **Admin Review:** Admin authentication, paginated merchant applications listing, review assignment, and approve/reject workflows with audit history.
@@ -97,7 +97,7 @@ Clients (Frontend / Merchant API)
 Solaris API (/v1)
   │
   ├── auth/
-  │   ├── merchant-auth/    # Merchant registration, OTP, 2FA login, JWT cookies
+  │   ├── merchant-auth/    # Merchant verification links, OTP login, JWT cookies
   │   └── admin-auth/       # Admin login, roles, and admin JWT
   ├── merchants/            # Business profile management & KYC document handling
   ├── admin/                # Merchant application review and approvals
@@ -132,7 +132,7 @@ The feature modules are registered independently; moving them under `auth/` does
 
 | Module | Primary Responsibility |
 |---|---|
-| `auth/merchant-auth` | Merchant registration, OTP issuance & validation, password hashing, JWT issue/revocation. |
+| `auth/merchant-auth` | Merchant registration, email verification links, email-OTP/TOTP login, passkeys, password hashing, JWT issue/revocation. |
 | `auth/admin-auth` | Admin credential verification, role authorization, auth cookies, and JWT validation. |
 | `merchants` | Business entity validation, KYC document requirements per business type, submission rules. |
 | `admin` | Application queueing, starting reviews, approving profiles, rejecting profiles with audit logs. |
@@ -144,7 +144,7 @@ The feature modules are registered independently; moving them under `auth/` does
 | `ledger` | Versioned fee snapshots, double-entry payment posting, and historical backfill primitives. |
 | `settlements` | Normalized provider/bank imports, matching, allocations, approvals, and posting; provider-specific parsers are not included. |
 | `storage` | S3-compatible client, generating pre-signed PUT URLs for KYC uploads (MinIO locally; Cloudflare R2 in production). |
-| `email` | Transactional email delivery (registration OTP, login verification codes). |
+| `email` | Transactional email delivery (registration verification links, login verification codes). |
 | `arcjet` | Security middleware guarding against brute force attacks and malicious clients. |
 | `database` | PostgreSQL connection pooling, Prisma client management, and health check integration. |
 
@@ -181,6 +181,7 @@ Review and configure your `backend/.env` file. Essential configuration includes:
 - `DATABASE_URL`: Connection string to your PostgreSQL instance.
 - `FRONTEND_URL`: URL of the merchant dashboard (`http://localhost:5173`) for credentialed CORS.
 - `JWT_SECRET` & `OTP_SECRET`: Secure random hex strings.
+- `TOTP_ENCRYPTION_KEY`: Separate 32-byte Base64 AES-256-GCM key for authenticator secrets; keep it stable across deployments.
 - `CHECKOUT_TOKEN_ENCRYPTION_KEY`: 32-byte Base64-encoded AES key.
 - `MERCHANT_API_SECRET_ENCRYPTION_KEY`: Separate 32-byte Base64-encoded AES-256-GCM key for encrypted merchant API secrets. Keep it stable across deployments.
 - `REDIS_HOST`, `REDIS_PORT`, and optional `REDIS_PASSWORD`: Redis connection used to fail closed on legacy HMAC merchant API replay protection.
@@ -237,10 +238,17 @@ All backend routes are versioned under `/v1`. The [Bruno API Collection](./api-c
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
 | `POST` | `/v1/auth/register` | Public | Register a merchant with email, password, name, and phone. |
-| `POST` | `/v1/auth/verify-email` | Public | Verify registration OTP sent via email. |
-| `POST` | `/v1/auth/resend-verification` | Public | Request another email-verification code. |
-| `POST` | `/v1/auth/login` | Public | Check credentials and send a login OTP. |
-| `POST` | `/v1/auth/verify-login` | Public | Validate login OTP and set the HTTP-only `access_token` cookie. |
+| `POST` | `/v1/auth/verify-email` | Public | Consume a single-use registration verification link. |
+| `POST` | `/v1/auth/resend-verification` | Public | Request another email-verification link. |
+| `POST` | `/v1/auth/login` | Public | Check credentials and return an email-OTP or TOTP challenge. |
+| `POST` | `/v1/auth/verify-login` | Public | Validate email OTP and set the HTTP-only `access_token` cookie. |
+| `POST` | `/v1/auth/verify-totp-login` | Public | Validate authenticator/recovery code and set the HTTP-only `access_token` cookie. |
+| `POST` | `/v1/auth/passkeys/authentication/options` | Public | Start passwordless, discoverable passkey sign-in. |
+| `POST` | `/v1/auth/passkeys/authentication/verify` | Public | Verify a passkey and set the HTTP-only `access_token` cookie. |
+| `GET` | `/v1/auth/passkeys` | Merchant cookie | List registered passkeys. |
+| `POST` | `/v1/auth/passkeys/registration/options` | Merchant cookie | Start passkey enrollment after password re-entry. |
+| `POST` | `/v1/auth/passkeys/registration/verify` | Merchant cookie | Verify and save a passkey. |
+| `DELETE` | `/v1/auth/passkeys/:id` | Merchant cookie | Remove a passkey after password re-entry. |
 | `GET` | `/v1/auth/me` | Merchant cookie | Return current merchant identity. |
 | `POST` | `/v1/auth/logout` | Merchant cookie | Revoke the current JWT and clear the cookie. |
 | `DELETE` | `/v1/auth/account` | Merchant cookie | Soft-delete the authenticated merchant account. |

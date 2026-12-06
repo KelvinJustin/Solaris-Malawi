@@ -4,9 +4,7 @@
   align-items: center;
   justify-content: center;
   padding: 2.5rem 1.25rem;
-  background:
-    radial-gradient(ellipse at 12% 10%, oklch(0.91 0.07 75 / 24%), transparent 34rem),
-    var(--color-background);
+  background: var(--color-background);
 }
 
 .auth-layout__shell {
@@ -34,7 +32,7 @@
 
 .auth-layout__eyebrow {
   margin: 0 0 0.65rem;
-  color: oklch(0.58 0.13 48);
+  color: var(--color-primary);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.13em;
@@ -94,9 +92,17 @@
 .auth-layout__field-control .field {
   height: 3.15rem;
   border-radius: 0.75rem;
-  background: var(--color-card);
+  background: var(--color-secondary);
   font-size: 0.95rem;
   transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.auth-layout__field-control .field:-webkit-autofill,
+.auth-layout__field-control .field:-webkit-autofill:hover,
+.auth-layout__field-control .field:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-foreground);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-secondary) inset;
+  caret-color: var(--color-foreground);
 }
 
 .auth-layout__field-control .field:focus {
@@ -143,7 +149,7 @@
 }
 
 .auth-layout__link {
-  color: oklch(0.58 0.13 48);
+  color: var(--color-primary);
   font-weight: 650;
   text-underline-offset: 0.2em;
 }

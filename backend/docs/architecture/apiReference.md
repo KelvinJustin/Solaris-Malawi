@@ -10,10 +10,25 @@ Unless a route is explicitly public or identified as a merchant API route, a val
 |---|---|---|---|---|---|
 | App | `GET` | `/v1/test` | Public | none | simple API-running message; not a dependency readiness check |
 | Auth | `POST` | `/v1/auth/register` | Public | `name`, `email`, `password`, `phone` | `201` with verification email status |
-| Auth | `POST` | `/v1/auth/login` | Public | `email`, `password` | `201` with OTP email status |
-| Auth | `POST` | `/v1/auth/verify-login` | Public | `email`, `code` | sets `access_token` cookie, returns redirect payload |
-| Auth | `POST` | `/v1/auth/verify-email` | Public | `email`, `code` | sets `access_token` cookie, returns success message |
-| Auth | `POST` | `/v1/auth/resend-verification` | Public | `email` | generic success message |
+| Auth | `POST` | `/v1/auth/login` | Public | `email`, `password` | `201` with email-OTP or TOTP challenge |
+| Auth | `POST` | `/v1/auth/verify-login` | Public | `email`, `code` | verifies email OTP and sets `access_token` cookie |
+| Auth | `POST` | `/v1/auth/verify-totp-login` | Public | `challengeToken`, authenticator or recovery `code` | verifies TOTP and sets `access_token` cookie |
+| Auth | `POST` | `/v1/auth/password/change` | Merchant JWT | `currentPassword`, `newPassword` (10–100 characters) | verifies current password and updates password |
+| Auth | `GET` | `/v1/auth/notifications/login-alerts` | Merchant JWT | none | current email login-alert preference |
+| Auth | `PUT` | `/v1/auth/notifications/login-alerts` | Merchant JWT | `enabled` | updates email login-alert preference |
+| Auth | `GET` | `/v1/auth/2fa/totp/status` | Merchant JWT | none | TOTP and recovery-code status |
+| Auth | `POST` | `/v1/auth/2fa/totp/setup` | Merchant JWT | current `password` | TOTP enrollment QR, manual key, and expiry |
+| Auth | `POST` | `/v1/auth/2fa/totp/verify-setup` | Merchant JWT | six-digit `code` | enables TOTP and returns recovery codes once |
+| Auth | `POST` | `/v1/auth/2fa/totp/disable` | Merchant JWT | current `password`, fresh TOTP `code` | disables TOTP |
+| Auth | `POST` | `/v1/auth/2fa/recovery-codes/regenerate` | Merchant JWT | current `password`, fresh TOTP `code` | replaces recovery codes and returns them once |
+| Auth | `POST` | `/v1/auth/passkeys/authentication/options` | Public | none | discoverable WebAuthn sign-in options |
+| Auth | `POST` | `/v1/auth/passkeys/authentication/verify` | Public | WebAuthn assertion response | verifies passkey and sets `access_token` cookie |
+| Auth | `GET` | `/v1/auth/passkeys` | Merchant JWT | none | registered credential metadata |
+| Auth | `POST` | `/v1/auth/passkeys/registration/options` | Merchant JWT | current `password` | registration options; password re-authentication required |
+| Auth | `POST` | `/v1/auth/passkeys/registration/verify` | Merchant JWT | credential `response`, passkey `name` | stores verified passkey |
+| Auth | `DELETE` | `/v1/auth/passkeys/:id` | Merchant JWT | current `password` | removes the merchant's credential |
+| Auth | `POST` | `/v1/auth/verify-email` | Public | `token` | verifies email; sets `access_token` cookie for registration links |
+| Auth | `POST` | `/v1/auth/resend-verification` | Public | `email` | generic success message; emails a verification link |
 | Auth | `GET` | `/v1/auth/me` | Required | none | current merchant identity |
 | Auth | `POST` | `/v1/auth/logout` | Required | none | clears cookie, returns success message |
 | Auth | `DELETE` | `/v1/auth/account` | Required | none | soft-deletes the merchant account |
@@ -82,6 +97,9 @@ Unless a route is explicitly public or identified as a merchant API route, a val
 
 - Always include `credentials: 'include'` when using cookie-based auth endpoints.
 - All auth cookies are `HttpOnly` and should not be read from JavaScript.
+- WebAuthn uses `FRONTEND_URL` as its exact expected origin and hostname-based RP ID; production frontend origins must use HTTPS. The backend runtime must be Node.js 22 or newer.
+- Password login uses email OTP unless TOTP is enabled. Keep `TOTP_ENCRYPTION_KEY` configured as the same stable 32-byte Base64 key in every backend instance; rotating it without re-encrypting stored secrets makes existing authenticator setups unusable.
+- TOTP setup secrets and recovery codes are shown only during enrollment/regeneration. Do not store them in browser storage or logs.
 - The transaction creation flow is idempotent only when the same `Idempotency-Key` header is reused with identical payload data.
 - Merchant API keys are created/managed with a merchant JWT session; the complete API key is displayed only in the creation response. The transaction request itself uses the merchant API credential.
 - Callback providers must send `x-provider-timestamp` and `x-provider-signature`; the server rejects stale or invalid signatures.
