@@ -94,6 +94,13 @@ export function isEmailNotVerified(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401 && /verify your email/i.test(err.message);
 }
 
+export class LoginSessionError extends Error {
+  constructor(cause: unknown) {
+    super("The code was accepted, but your session could not be established.", { cause });
+    this.name = "LoginSessionError";
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [merchant, setMerchant] = useState<Merchant | null>(null);
@@ -126,7 +133,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The server sets the HTTP-only access_token cookie; JavaScript never handles the JWT.
     await api("/auth/verify-login", { method: "POST", body: { email, code } });
     // The response carries no identity, so ask the server who we are.
-    setMerchant(await api<Merchant>("/auth/me"));
+    try {
+      setMerchant(await api<Merchant>("/auth/me"));
+    } catch (error) {
+      throw new LoginSessionError(error);
+    }
     setStatus("authenticated");
   }, []);
 

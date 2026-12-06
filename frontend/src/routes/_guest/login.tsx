@@ -3,7 +3,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { AuthLayout, Field, FormMessage } from "@/components/AuthLayout";
 import { ApiError } from "@/lib/api";
-import { isEmailNotVerified, useAuth } from "@/lib/auth";
+import { isEmailNotVerified, LoginSessionError, useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
 
 export const Route = createFileRoute("/_guest/login")({
@@ -37,6 +37,9 @@ function passwordStepError(err: unknown): string {
 }
 
 function codeStepError(err: unknown): string {
+  if (err instanceof LoginSessionError) {
+    return "Your code was accepted, but we couldn't start your session. Send a new code and try again.";
+  }
   if (err instanceof ApiError) {
     if (err.status === 401) return "That code is wrong or has expired. Use “Send a new code” to get a fresh one.";
     if (err.status === 400) return "Enter the 6-digit code from your email.";

@@ -49,35 +49,25 @@ const COOKIE_NAME = 'access_token';
 const MERCHANT_HOME = '/home';
 
 // Shared settings for creating and clearing the authentication cookie.
-const cookieOptions = {
-  // httpOnly: true → the cookie is invisible to JavaScript (document.cookie).
-  // This is the key defense against XSS token theft — an injected script
-  // can't read it and exfiltrate it to an attacker's server.
-  httpOnly: true,
+function cookieOptions() {
+  const isProduction = process.env.NODE_ENV === 'production';
 
-  // secure: true only in production → cookie travels ONLY over HTTPS.
-  // In dev (http://localhost) this must stay false or the browser
-  // refuses to send the cookie back at all.
-  secure: process.env.NODE_ENV === 'production',
-
-  // sameSite: 'lax' → the cookie is sent on top-level navigations and
-  // same-site requests, but NOT on cross-site POSTs. Blocks CSRF on state
-  // changes (logouts, profile edits) without breaking normal links.
-  // `as const` pins the literal type so TypeScript doesn't widen it to string.
-  sameSite: 'lax' as const,
-
-  // path: '/' → the cookie is valid for the ENTIRE site. Required so that
-  // clearCookie() here can delete a cookie that may have been set from
-  // any other route.
-  path: '/',
-};
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? ('none' as const) : ('lax' as const),
+    path: '/',
+  };
+}
 
 // The cookie must live exactly as long as the JWT inside it ('1d' in
 // AuthModule). Without maxAge it would be a session cookie that dies when the
 // browser closes while the token is still valid. clearCookie() must NOT receive
 // maxAge, so it gets cookieOptions and set() gets setCookieOptions.
 const JWT_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const setCookieOptions = { ...cookieOptions, maxAge: JWT_LIFETIME_MS };
+function setCookieOptions() {
+  return { ...cookieOptions(), maxAge: JWT_LIFETIME_MS };
+}
 
 // @Controller('auth') → every route in this class is prefixed with /auth,
 // so @Post('login') becomes POST /auth/login.
@@ -125,7 +115,7 @@ export class AuthController {
       userAgent: request.get('user-agent'),
     });
     // Attach the newly generated JWT access token as an HTTP-only cookie on the response.
-    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
     // Return a success message confirming the login operation.
     // A JSON API cannot redirect the browser itself, so name the page the client must open next.
     return { message: 'Login successful', redirectTo: MERCHANT_HOME };
@@ -141,7 +131,7 @@ export class AuthController {
     const result = await this.authService.verifyTotpLogin(dto, {
       userAgent: request.get('user-agent'),
     });
-    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
     return { message: 'Login successful', redirectTo: MERCHANT_HOME };
   }
 
@@ -236,7 +226,7 @@ export class AuthController {
     const result = await this.authService.verifyPasskeyAuthentication(dto, {
       userAgent: request.get('user-agent'),
     });
-    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
     return { message: 'Login successful', redirectTo: MERCHANT_HOME };
   }
 
@@ -294,7 +284,7 @@ export class AuthController {
     // when the link was issued during registration.
     const result = await this.authService.verifyEmail(dto);
     if (result.accessToken) {
-      response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions);
+      response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
     }
     // The token itself is never returned in the body.
     return {
@@ -371,7 +361,7 @@ export class AuthController {
     });
 
     // Clear the browser cookie after revocation succeeds.
-    response.clearCookie(COOKIE_NAME, cookieOptions);
+    response.clearCookie(COOKIE_NAME, cookieOptions());
 
     // Return a success payload confirming the logout operation.
     return { message: 'Logged out successfully' };
