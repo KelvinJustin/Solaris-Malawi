@@ -74,6 +74,7 @@ function getQuery(filters: TransactionFilters, cursor?: string) {
 
 function TransactionList() {
   const { expireSession } = useAuth();
+  const { searchQuery } = useDashboardNavigation();
   const [draft, setDraft] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [additional, setAdditional] = useState<
@@ -89,6 +90,17 @@ function TransactionList() {
     () => api<MerchantTransactionsPage>(`/transactions?${getQuery(filters)}`),
     filterKey,
   );
+
+  // Header search drives the reference filter so ⌘K works on this page too.
+  useEffect(() => {
+    const reference = searchQuery.trim();
+    setDraft((current) =>
+      current.reference === reference ? current : { ...current, reference },
+    );
+    setFilters((current) =>
+      current.reference === reference ? current : { ...current, reference },
+    );
+  }, [searchQuery]);
 
   useEffect(() => {
     setAdditional([]);
