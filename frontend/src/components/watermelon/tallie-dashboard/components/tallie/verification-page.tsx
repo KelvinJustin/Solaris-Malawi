@@ -6,6 +6,10 @@ import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { isEditable, statusMeta, type MerchantProfile } from "@/lib/profile";
+import {
+  DOCUMENT_LABELS,
+  getRequiredDocumentChecklist,
+} from "@/lib/document-requirements";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/use-resource";
 import { DashboardLink } from "./navigation";
@@ -43,7 +47,7 @@ const ACCEPTED_TYPES = new Set([
 
 function documentLabel(value: string) {
   return (
-    DOCUMENT_TYPES.find((type) => type.value === value)?.label ??
+    DOCUMENT_LABELS[value as DocumentType] ??
     value
       .toLowerCase()
       .replace(/_/g, " ")
@@ -75,6 +79,15 @@ function VerificationContent({
       new Date(left.uploadedAt).getTime(),
   );
   const meta = statusMeta(profile.accountStatus);
+  const requiredChecklist = getRequiredDocumentChecklist(profile);
+  const missingRequired = requiredChecklist.filter(
+    (item) => item.state !== "uploaded",
+  );
+  const uploadedRequiredCount =
+    requiredChecklist.length - missingRequired.length;
+  const canSubmit =
+    Boolean(profile.businessName?.trim() && profile.businessType) &&
+    missingRequired.length === 0;
 
   async function uploadDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -236,6 +249,59 @@ function VerificationContent({
         )}
       </section>
 
+      {requiredChecklist.length > 0 ? (
+        <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
+          <header className="mb-4 border-b pb-3">
+            <h2 className="font-semibold">Required documents</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Documents your business type must provide before submission.{" "}
+              {uploadedRequiredCount} of {requiredChecklist.length} uploaded.
+            </p>
+          </header>
+          <ul className="divide-y">
+            {requiredChecklist.map((item) => (
+              <li
+                key={item.type}
+                className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{item.label}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.state === "uploaded"
+                      ? `Uploaded ${formatDate(item.document?.uploadedAt) ?? "date unavailable"}`
+                      : item.state === "rejected"
+                        ? "Rejected — upload a new copy"
+                        : item.state === "expired"
+                          ? "Expired — upload a new copy"
+                          : "Not uploaded yet"}
+                  </p>
+                  {item.state === "rejected" && item.document?.rejectionNote ? (
+                    <p className="mt-1 text-sm text-destructive">
+                      {item.document.rejectionNote}
+                    </p>
+                  ) : null}
+                </div>
+                <span
+                  className={`w-fit px-2.5 py-1 text-xs font-medium ${
+                    item.state === "uploaded"
+                      ? "text-success"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {item.state === "uploaded"
+                    ? "Uploaded"
+                    : item.state === "rejected"
+                      ? "Rejected"
+                      : item.state === "expired"
+                        ? "Expired"
+                        : "Missing"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {editable ? (
         <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
           <header className="mb-4 border-b pb-3">
@@ -295,18 +361,18 @@ function VerificationContent({
           </form>
           <div className="mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Submit your profile after adding the required business details
-              and documents. Solaris will validate the requirements.
+              {missingRequired.length > 0
+                ? `Upload the required document(s): ${missingRequired
+                    .map((item) => item.label)
+                    .join(", ")}.`
+                : !profile.businessName?.trim() || !profile.businessType
+                  ? "Add your business name and business type in your profile before submitting."
+                  : "Submit your profile after adding the required business details and documents. Solaris will validate the requirements."}
             </p>
             <Button
               type="button"
               onClick={() => void submitForReview()}
-              disabled={
-                isSubmitting ||
-                isUploading ||
-                !profile.businessName?.trim() ||
-                !profile.businessType
-              }
+              disabled={isSubmitting || isUploading || !canSubmit}
             >
               {isSubmitting ? "Submitting…" : "Submit for review"}
             </Button>
