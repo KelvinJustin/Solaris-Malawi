@@ -108,16 +108,19 @@ describe('EmailService', () => {
     await service.sendVerificationCode('jane@example.com', '123456');
 
     expect(mockBrevoEmailAdapter.send).not.toHaveBeenCalled();
-    expect(mockTransporter.sendMail).toHaveBeenCalledWith({
-      from: 'Solaris Malawi <no-reply@solaris.local>',
-      to: 'jane@example.com',
-      subject: 'Verify your Solaris email',
-      text: `Your Solaris verification code is 123456.
+    expect(mockTransporter.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'Solaris Malawi <no-reply@solaris.local>',
+        to: 'jane@example.com',
+        subject: 'Verify your Solaris email',
+        text: `Your Solaris verification code is 123456.
 
 This code expires in 10 minutes.
 
 If you did not request this code, you can ignore this email.`,
-    });
+        html: expect.stringContaining('Verify your email'),
+      }),
+    );
   });
 
   it('should send a login verification email', async () => {
@@ -128,15 +131,18 @@ If you did not request this code, you can ignore this email.`,
     await service.sendLoginCode('jane@example.com', '654321');
 
     expect(mockBrevoEmailAdapter.send).not.toHaveBeenCalled();
-    expect(mockTransporter.sendMail).toHaveBeenCalledWith({
-      from: 'Solaris Malawi <no-reply@solaris.local>',
-      to: 'jane@example.com',
-      subject: 'Your Solaris login verification code',
-      text: `Your Solaris login code is 654321.
+    expect(mockTransporter.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'Solaris Malawi <no-reply@solaris.local>',
+        to: 'jane@example.com',
+        subject: 'Your Solaris login verification code',
+        text: `Your Solaris login code is 654321.
 
 This code expires in 10 minutes.
 If you did not attempt to log in, secure your account.`,
-    });
+        html: expect.stringContaining('Your login code'),
+      }),
+    );
   });
 
   it('uses Brevo when SMTP sending fails', async () => {
@@ -145,15 +151,18 @@ If you did not attempt to log in, secure your account.`,
 
     await service.sendLoginCode('jane@example.com', '654321');
 
-    expect(mockBrevoEmailAdapter.send).toHaveBeenCalledWith({
-      from: 'Solaris Malawi <no-reply@solaris.local>',
-      to: 'jane@example.com',
-      subject: 'Your Solaris login verification code',
-      text: `Your Solaris login code is 654321.
+    expect(mockBrevoEmailAdapter.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'Solaris Malawi <no-reply@solaris.local>',
+        to: 'jane@example.com',
+        subject: 'Your Solaris login verification code',
+        text: `Your Solaris login code is 654321.
 
 This code expires in 10 minutes.
 If you did not attempt to log in, secure your account.`,
-    });
+        html: expect.stringContaining('YOUR ONE-TIME CODE'),
+      }),
+    );
   });
 
   it('uses Brevo directly after SMTP fails its startup verification', async () => {

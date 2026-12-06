@@ -12,6 +12,7 @@ describe('BrevoEmailAdapter', () => {
     to: 'jane@example.com',
     subject: 'Your login code',
     text: 'Your code is 123456.',
+    html: '<p>Your code is <strong>123456</strong>.</p>',
   };
 
   afterEach(() => {
@@ -46,6 +47,7 @@ describe('BrevoEmailAdapter', () => {
           to: [{ email: 'jane@example.com' }],
           subject: 'Your login code',
           textContent: 'Your code is 123456.',
+          htmlContent: '<p>Your code is <strong>123456</strong>.</p>',
         }),
       }),
     );

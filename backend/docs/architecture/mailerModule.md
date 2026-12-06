@@ -33,7 +33,7 @@ Brevo delivery uses `POST https://api.brevo.com/v3/smtp/email` over HTTPS (port 
 - Registration email verification codes, valid for 10 minutes.
 - Login second-factor codes, valid for 10 minutes.
 
-Messages are plain text. The service reuses a single transporter and exposes a generic `sendEmail(to, subject, text)` method plus the two OTP-specific methods.
+OTP messages include a responsive, table-based HTML template with inline styles and a matching plain-text alternative. The template uses Solaris charcoal and warm orange colors and does not load external assets. The service reuses a single transporter and exposes a generic `sendEmail(to, subject, text)` method plus the two OTP-specific methods.
 
 ## Failure behavior
 

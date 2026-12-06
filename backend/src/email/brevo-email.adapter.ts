@@ -6,6 +6,7 @@ export interface EmailMessage {
   from: string;
   subject: string;
   text: string;
+  html?: string;
 }
 
 interface BrevoSender {
@@ -43,6 +44,7 @@ export class BrevoEmailAdapter {
         to: [{ email: message.to }],
         subject: message.subject,
         textContent: message.text,
+        ...(message.html ? { htmlContent: message.html } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });

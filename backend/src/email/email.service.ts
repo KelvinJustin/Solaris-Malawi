@@ -5,6 +5,7 @@ import {
     BrevoEmailAdapter,
     type EmailMessage,
 } from './brevo-email.adapter.js';
+import { renderOtpEmail } from './email-template.js';
 
 @Injectable()
 export class EmailService implements OnModuleInit {
@@ -79,12 +80,18 @@ export class EmailService implements OnModuleInit {
         }
     }
 
-    async sendEmail(to: string, subject: string, text: string) {
-        const message = {
+    async sendEmail(
+        to: string,
+        subject: string,
+        text: string,
+        html?: string,
+    ) {
+        const message: EmailMessage = {
             from: this.configService.getOrThrow<string>('SMTP_FROM'),
             to,
             subject,
             text,
+            ...(html ? { html } : {}),
         };
 
         if (this.smtpState === 'unavailable') {
@@ -129,25 +136,31 @@ export class EmailService implements OnModuleInit {
     }
 
     async sendVerificationCode(to: string, code: string) {
-        return this.sendEmail(
-            to,
-            'Verify your Solaris email',
-            `Your Solaris verification code is ${code}.
+        const text = `Your Solaris verification code is ${code}.
 
 This code expires in 10 minutes.
 
-If you did not request this code, you can ignore this email.`,
+If you did not request this code, you can ignore this email.`;
+
+        return this.sendEmail(
+            to,
+            'Verify your Solaris email',
+            text,
+            renderOtpEmail({ kind: 'verification', code }),
         );
     }
 
     async sendLoginCode(to: string, code: string) {
+        const text = `Your Solaris login code is ${code}.
+
+This code expires in 10 minutes.
+If you did not attempt to log in, secure your account.`;
+
         return this.sendEmail(
             to,
             'Your Solaris login verification code',
-            `Your Solaris login code is ${code}.
-
-This code expires in 10 minutes.
-If you did not attempt to log in, secure your account.`,
+            text,
+            renderOtpEmail({ kind: 'login', code }),
         );
     }
 
