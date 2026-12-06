@@ -126,6 +126,8 @@ export function HostedCheckout({ token }: { token: string }) {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const instructions = initiation?.payment_instructions;
 
@@ -141,6 +143,8 @@ export function HostedCheckout({ token }: { token: string }) {
     setRequestError(null);
     setCopied(false);
     setCopyError(null);
+    setIsRefreshing(false);
+    setCheckError(null);
 
     void api<CheckoutSession>(`/checkout/${encodeURIComponent(token)}`)
       .then((data) => {
@@ -220,6 +224,38 @@ export function HostedCheckout({ token }: { token: string }) {
           : "We couldn't confirm whether the payment request reached the provider.",
       );
       setPaymentState("uncertain");
+    }
+  }
+
+  async function checkStatus() {
+    if (isRefreshing) return;
+
+    setIsRefreshing(true);
+    setCheckError(null);
+    try {
+      const data = await api<CheckoutSession>(
+        `/checkout/${encodeURIComponent(token)}`,
+      );
+      setSession(data);
+
+      if (data.status === "SUCCEEDED") {
+        setPaymentState("success");
+      } else if (data.status === "REVERSED") {
+        setPaymentState("reversed");
+      } else if (data.status === "FAILED") {
+        setPaymentState("failed");
+      } else if (data.status === "PENDING_RECONCILIATION") {
+        setPaymentState("uncertain");
+      }
+      // Otherwise the payment is still pending; keep the current panel.
+    } catch (error) {
+      setCheckError(
+        error instanceof ApiError
+          ? error.message
+          : "Couldn't check the payment status. Please try again.",
+      );
+    } finally {
+      setIsRefreshing(false);
     }
   }
 
@@ -416,6 +452,19 @@ export function HostedCheckout({ token }: { token: string }) {
               {copied ? "Address copied" : "Copy address"}
             </button>
             {copyError ? <p className="hosted-checkout__error" role="alert">{copyError}</p> : null}
+            <button
+              type="button"
+              className="btn-secondary hosted-checkout__action"
+              disabled={isRefreshing}
+              onClick={() => void checkStatus()}
+            >
+              {isRefreshing ? "Checking…" : "Check payment status"}
+            </button>
+            {checkError ? (
+              <p className="hosted-checkout__error" role="alert">
+                {checkError}
+              </p>
+            ) : null}
             {instructions.expiresAt ? (
               <p className="hosted-checkout__expiry">
                 {secondsLeft === 0
@@ -424,7 +473,8 @@ export function HostedCheckout({ token }: { token: string }) {
               </p>
             ) : null}
             <p className="hosted-checkout__pending-note">
-              Waiting for provider confirmation. This page does not refresh payment status; do not send a second payment.
+              Waiting for provider confirmation. Use the button below to check
+              again; do not send a second payment.
             </p>
           </div>
         ) : null}
@@ -435,9 +485,22 @@ export function HostedCheckout({ token }: { token: string }) {
             <h2>Check your phone</h2>
             <p>{initiation?.message || "Follow the payment prompt from your provider."}</p>
             <p className="hosted-checkout__pending-note">
-              Check your wallet for the outcome. This page will not update
-              automatically; contact the merchant before trying again.
+              Check your wallet for the outcome. Use the button below to
+              check again, or contact the merchant before trying again.
             </p>
+            <button
+              type="button"
+              className="btn-secondary hosted-checkout__action"
+              disabled={isRefreshing}
+              onClick={() => void checkStatus()}
+            >
+              {isRefreshing ? "Checking…" : "Check payment status"}
+            </button>
+            {checkError ? (
+              <p className="hosted-checkout__error" role="alert">
+                {checkError}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -473,6 +536,19 @@ export function HostedCheckout({ token }: { token: string }) {
             <h2>Payment status is being checked</h2>
             <p>{initiation?.message || requestError || "We couldn't confirm whether the provider received the request."}</p>
             <p className="hosted-checkout__pending-note">Do not send another payment. Contact the merchant if you need help.</p>
+            <button
+              type="button"
+              className="btn-secondary hosted-checkout__action"
+              disabled={isRefreshing}
+              onClick={() => void checkStatus()}
+            >
+              {isRefreshing ? "Checking…" : "Check payment status"}
+            </button>
+            {checkError ? (
+              <p className="hosted-checkout__error" role="alert">
+                {checkError}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
