@@ -4,7 +4,6 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { formatAmountFromMinorUnits } from "@/lib/merchant-transactions";
-import { StatusPill } from "@/components/StatusPill";
 import { statusMeta, type MerchantProfile } from "@/lib/profile";
 import { useResource } from "@/lib/use-resource";
 import { Banknote, Clock3, Coins, Receipt } from "lucide-react";
@@ -254,7 +253,7 @@ export function DashboardPage() {
       profile.data.accountStatus !== "APPROVED" ? (
         <section
           role="status"
-          className="flex flex-col gap-4 border border-warning/40 bg-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-5"
+          className="flex flex-col gap-4 border border-warning/40 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4"
         >
           <div className="flex items-start gap-4">
             <span
@@ -264,11 +263,10 @@ export function DashboardPage() {
               <StatusWarningIcon className="size-5" />
             </span>
             <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold tracking-tight">
                   Account not approved yet
                 </h2>
-                <StatusPill status={profile.data.accountStatus} />
               </div>
               <p className="max-w-2xl text-sm text-muted-foreground">
                 {statusMeta(profile.data.accountStatus).summary} You can
@@ -276,12 +274,15 @@ export function DashboardPage() {
               </p>
             </div>
           </div>
-          <DashboardLink
-            href="/verification"
-            className={buttonVariants({ size: "sm" })}
+          <Button
+            asChild
+            size="sm"
+            className="verification-banner-action w-fit self-start sm:self-center"
           >
-            View verification
-          </DashboardLink>
+            <DashboardLink href="/verification">
+              View verification
+            </DashboardLink>
+          </Button>
         </section>
       ) : null}
 

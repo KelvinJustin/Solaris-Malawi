@@ -217,6 +217,14 @@ body:has(.tallie-dashboard) [data-slot="sidebar"][data-mobile="true"] {
   border-radius: 5px !important;
 }
 
+.tallie-dashboard .verification-banner-action {
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
 .tallie-dashboard .account-menu-trigger {
   border: 1px solid var(--border) !important;
   border-radius: 9999px !important;
