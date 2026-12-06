@@ -5,6 +5,7 @@ import { DashboardPage } from "./components/tallie/dashboard-page";
 import { IntegrationsPage } from "./components/tallie/integrations-page";
 import { PaymentLinksPage } from "./components/tallie/payment-links-page";
 import { PaymentMethodsPage } from "./components/tallie/payment-methods-page";
+import { NotificationsPage } from "./components/tallie/notifications-page";
 import { SettingsPage } from "./components/tallie/settings-page";
 import { TransactionsPage } from "./components/tallie/transactions-page";
 import { VerificationPage } from "./components/tallie/verification-page";
@@ -30,6 +31,8 @@ function DashboardRoute() {
       <VerificationPage />
     ) : pathname === "/settings" ? (
       <SettingsPage />
+    ) : pathname === "/notifications" ? (
+      <NotificationsPage />
     ) : pathname === "/transactions" ||
       pathname.startsWith("/transactions/") ? (
       <TransactionsPage />
