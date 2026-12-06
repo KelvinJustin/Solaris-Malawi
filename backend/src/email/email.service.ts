@@ -1,18 +1,23 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
+import {
+    BrevoEmailAdapter,
+    type EmailMessage,
+} from './brevo-email.adapter.js';
 
 @Injectable()
 export class EmailService implements OnModuleInit {
-    // Reusable SMTP transporter responsible for sending outgoing emails.
     private readonly transporter: Transporter;
-    // Create a logger for database lifecycle events and errors.
     private readonly logger = new Logger(EmailService.name);
+    private smtpState: 'unverified' | 'available' | 'unavailable' =
+        'unverified';
+    private smtpFailure: unknown;
 
-    constructor(private readonly configService: ConfigService) {
-        // Configure the SMTP connection using environment-based settings.
-        // getOrThrow() ensures the application fails if a required setting is missing.
-
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly brevoEmailAdapter: BrevoEmailAdapter,
+    ) {
         const smtpHost = this.configService.getOrThrow<string>('SMTP_SERVER');
         const smtpPort = Number(
             this.configService.getOrThrow<string>('SMTP_PORT'),
@@ -43,11 +48,12 @@ export class EmailService implements OnModuleInit {
                 : {}),
 
             ...(!isProduction ? { ignoreTLS: true } : {}),
+            connectionTimeout: 10_000,
+            greetingTimeout: 10_000,
+            socketTimeout: 10_000,
         });
     }
 
-    // This lifecycle hook runs during startup and blocks the app from finishing 
-    // until the promise resolves (ensuring SMTP connects first).
     async onModuleInit() {
         try {
             await new Promise((resolve, reject) => {
@@ -58,27 +64,70 @@ export class EmailService implements OnModuleInit {
                     resolve(true);
                 });
             });
+            this.smtpState = 'available';
             this.logger.log('SMTP connection established');
         } catch (error) {
-            this.logger.error('SMTP connection failed:', error);
-            // Optional: Uncomment the line below if you want the app to crash/abort 
-            // startup completely when SMTP configuration is invalid.
-            // throw error;
+            this.smtpState = 'unavailable';
+            this.smtpFailure = error;
+            const fallbackMessage = this.brevoEmailAdapter.isConfigured()
+                ? 'Brevo HTTPS fallback is configured.'
+                : 'Configure BREVO_API_KEY to enable the HTTPS fallback.';
+            this.logger.warn(
+                `SMTP connection failed: ${this.getErrorMessage(error)}. ` +
+                    fallbackMessage,
+            );
         }
     }
 
-    // Generic email method shared by the verification and login email workflows.
     async sendEmail(to: string, subject: string, text: string) {
-        return this.transporter.sendMail({
-            // Sender address configured for the Solaris email account.
+        const message = {
             from: this.configService.getOrThrow<string>('SMTP_FROM'),
             to,
             subject,
             text,
-        });
+        };
+
+        if (this.smtpState === 'unavailable') {
+            return this.sendWithBrevo(message, this.smtpFailure);
+        }
+
+        try {
+            const result = await this.transporter.sendMail(message);
+            this.smtpState = 'available';
+            return result;
+        } catch (smtpError) {
+            this.smtpState = 'unavailable';
+            this.smtpFailure = smtpError;
+            this.logger.warn(
+                'SMTP delivery failed; trying Brevo HTTPS fallback: ' +
+                    this.getErrorMessage(smtpError),
+            );
+            return this.sendWithBrevo(message, smtpError);
+        }
     }
 
-    // Send a one-time code to verify ownership of a merchant's email address.
+    private async sendWithBrevo(message: EmailMessage, smtpError: unknown) {
+        if (!this.brevoEmailAdapter.isConfigured()) {
+            throw new AggregateError(
+                [smtpError].filter((error) => error !== undefined),
+                'SMTP delivery failed and BREVO_API_KEY is not configured',
+            );
+        }
+
+        try {
+            await this.brevoEmailAdapter.send(message);
+            this.logger.log('Email delivered through Brevo HTTPS fallback');
+        } catch (brevoError) {
+            if (smtpError === undefined) {
+                throw brevoError;
+            }
+            throw new AggregateError(
+                [smtpError, brevoError],
+                'SMTP and Brevo email delivery both failed',
+            );
+        }
+    }
+
     async sendVerificationCode(to: string, code: string) {
         return this.sendEmail(
             to,
@@ -91,7 +140,6 @@ If you did not request this code, you can ignore this email.`,
         );
     }
 
-    // Send a one-time code as the second authentication step during login.
     async sendLoginCode(to: string, code: string) {
         return this.sendEmail(
             to,
@@ -101,5 +149,9 @@ If you did not request this code, you can ignore this email.`,
 This code expires in 10 minutes.
 If you did not attempt to log in, secure your account.`,
         );
+    }
+
+    private getErrorMessage(error: unknown): string {
+        return error instanceof Error ? error.message : String(error);
     }
 }

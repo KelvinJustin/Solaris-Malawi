@@ -17,11 +17,14 @@ The transporter reads these settings through Nest `ConfigService`:
 | `SMTP_FROM` | Sender address; required when sending. |
 | `SMTP_USER` | Optional SMTP username. |
 | `SMTP_API_KEY` | Optional SMTP password/API key, used with `SMTP_USER`. |
+| `BREVO_API_KEY` | Optional Brevo API key used for HTTPS delivery when SMTP is unavailable. |
 | `NODE_ENV` | In non-production mode, TLS negotiation is ignored to support local SMTP capture services. |
 
 Port 465 enables Nodemailer's `secure` transport option. SMTP authentication is enabled only when both `SMTP_USER` and `SMTP_API_KEY` are configured. Never commit real SMTP credentials.
 
-At module initialization, the service verifies the SMTP transporter. A failure is logged and does not currently prevent the application from starting. Email send operations themselves propagate errors to their callers.
+At module initialization, the service verifies the SMTP transporter with 10-second connection, greeting, and socket timeouts. If verification fails, the service sends through Brevo's HTTPS API when `BREVO_API_KEY` is configured. If SMTP fails during a send, the service falls back to Brevo and uses Brevo directly for subsequent sends in that process. The existing `SMTP_FROM` value must contain a sender address verified with Brevo. If both providers fail, the delivery error is propagated to the caller.
+
+Brevo delivery uses `POST https://api.brevo.com/v3/smtp/email` over HTTPS (port 443); the API key is sent only in the `api-key` request header. No additional package is required.
 
 ## Supported messages
 
@@ -54,7 +57,7 @@ SMTP_USER=
 SMTP_API_KEY=
 ```
 
-The unit tests in `src/email/email.service.spec.ts` mock Nodemailer; they verify transport configuration, startup verification behavior, OTP message content, and invalid-port handling. They do not prove delivery through a real SMTP provider.
+The unit tests in `src/email/email.service.spec.ts` mock Nodemailer and the Brevo adapter; they cover provider fallback behavior but do not prove delivery through either provider.
 
 ## Current scope
 
