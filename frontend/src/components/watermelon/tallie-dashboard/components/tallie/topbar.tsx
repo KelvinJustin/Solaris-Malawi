@@ -205,9 +205,9 @@ export function DashboardTopbar() {
                   ? `Notifications, ${unreadCount} unread`
                   : "Notifications"
               }
-              className="relative flex size-8.5 items-center justify-center rounded-full hover:bg-muted"
+              className="relative flex size-11 items-center justify-center rounded-full hover:bg-muted"
             >
-              <BellIcon className="size-5" />
+              <BellIcon className="size-6" />
               {unreadCount > 0 ? (
                 <span
                   aria-hidden="true"
