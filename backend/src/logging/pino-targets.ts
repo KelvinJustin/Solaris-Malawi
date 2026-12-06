@@ -1,6 +1,16 @@
 import { resolve } from 'node:path';
 
 export function createPinoTargets(logDirectory: string, level: string) {
+  const stdoutTarget = {
+    target: 'pino/file',
+    level,
+    options: { destination: 1 },
+  };
+
+  if (process.env.VERCEL) {
+    return [stdoutTarget];
+  }
+
   return [
     {
       target: 'pino-roll',
@@ -14,10 +24,6 @@ export function createPinoTargets(logDirectory: string, level: string) {
         mkdir: true,
       },
     },
-    {
-      target: 'pino/file',
-      level,
-      options: { destination: 1 },
-    },
+    stdoutTarget,
   ];
 }
