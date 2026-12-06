@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { FileText, Upload } from "lucide-react";
-import { ResourceBoundary } from "@/components/states";
+import { ResourceBoundary, Skeleton } from "@/components/states";
 import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -373,8 +373,10 @@ export function VerificationPage() {
         resource={profile}
         errorTitle="Couldn't load verification"
         loading={
-          <div role="status" aria-live="polite" className="py-6 text-sm text-muted-foreground">
-            Loading verification status…
+          <div role="status" aria-live="polite" className="space-y-3">
+            <span className="sr-only">Loading verification status…</span>
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-40 w-full" />
           </div>
         }
       >

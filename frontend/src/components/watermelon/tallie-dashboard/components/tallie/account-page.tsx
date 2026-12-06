@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import { Pencil, Save, X } from "lucide-react";
-import { ResourceBoundary } from "@/components/states";
+import { ResourceBoundary, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusPill } from "@/components/StatusPill";
@@ -305,12 +305,10 @@ export function AccountPage() {
         resource={profile}
         errorTitle="Couldn't load your account"
         loading={
-          <div
-            role="status"
-            aria-live="polite"
-            className="py-6 text-sm text-muted-foreground"
-          >
-            Loading account details…
+          <div role="status" aria-live="polite" className="space-y-3">
+            <span className="sr-only">Loading account details…</span>
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-64 w-full" />
           </div>
         }
       >
