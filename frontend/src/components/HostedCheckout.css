@@ -20,7 +20,7 @@
   min-height: 100vh;
   min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(0, 65fr) minmax(21rem, 35fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(26rem, 1fr);
   background: var(--color-background);
   color: var(--color-foreground);
 }
@@ -507,6 +507,95 @@
 
 @keyframes hosted-checkout-spin {
   to { transform: rotate(360deg); }
+}
+
+/* Tablet and below: single column instead of squeezed desktop columns.
+   At <=60rem the visual column is hidden by the rules further below and
+   the panel fills the screen; between 961-1023px it stacks as a banner. */
+@media (max-width: 1023px) {
+  .hosted-checkout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hosted-checkout__visual {
+    height: 38svh;
+    max-height: 22rem;
+    min-height: 12rem;
+  }
+
+  .hosted-checkout__visual img {
+    object-position: center;
+  }
+
+  .hosted-checkout__panel {
+    min-height: 0;
+  }
+}
+
+/* Mobile: compact spacing, larger type scale steps, full-width actions
+   with comfortable touch targets. */
+@media (max-width: 767px) {
+  .hosted-checkout__panel {
+    padding: 1.25rem 1rem 1.5rem;
+  }
+
+  .hosted-checkout__brand {
+    margin-bottom: 1.75rem;
+  }
+
+  .hosted-checkout__brand img {
+    height: 2.625rem;
+  }
+
+  .hosted-checkout__summary {
+    padding-bottom: 1.25rem;
+  }
+
+  .hosted-checkout__summary h1 {
+    font-size: clamp(1.8rem, 8vw, 2.4rem);
+  }
+
+  .hosted-checkout__amount-value {
+    font-size: clamp(2.6rem, 13vw, 3.75rem);
+  }
+
+  .hosted-checkout__body {
+    min-height: 0;
+    padding: 1.25rem 0;
+  }
+
+  .hosted-checkout__provider-choice {
+    padding: 0.9rem;
+  }
+
+  .hosted-checkout__provider-choice input {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .hosted-checkout__action {
+    width: 100%;
+  }
+
+  .hosted-checkout .field,
+  .hosted-checkout .btn-primary,
+  .hosted-checkout .btn-secondary {
+    min-height: 3rem;
+  }
+
+  .hosted-checkout__copy {
+    width: 100%;
+  }
+}
+
+/* Large desktop: widen the readable measure slightly so the panel uses
+   the screen instead of leaving large empty margins. */
+@media (min-width: 1600px) {
+  .hosted-checkout__content,
+  .hosted-checkout__brand,
+  .hosted-checkout__support {
+    max-width: 50rem;
+  }
 }
 
 @media (max-width: 60rem) {
