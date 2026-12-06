@@ -10,6 +10,9 @@ describe('renderOtpEmail', () => {
     expect(html).toContain('#302d2b');
     expect(html).toContain('#f17b4b');
     expect(html).toContain('style="');
+    expect(html).not.toContain('border-top');
+    expect(html).not.toContain('border-left');
+    expect(html).not.toContain('width="5"');
   });
 
   it('escapes the code before inserting it into HTML', () => {

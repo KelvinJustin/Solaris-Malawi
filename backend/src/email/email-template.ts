@@ -61,9 +61,6 @@ export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
         <td align="center" style="padding:36px 16px;">
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
             <tr>
-              <td height="4" style="height:4px;background-color:#f17b4b;font-size:0;line-height:0;">&nbsp;</td>
-            </tr>
-            <tr>
               <td style="padding:24px 32px;background-color:#302d2b;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
@@ -90,7 +87,6 @@ export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
                 </p>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#302d2b;border-radius:8px;">
                   <tr>
-                    <td width="5" style="width:5px;background-color:#f17b4b;font-size:0;line-height:0;">&nbsp;</td>
                     <td align="center" style="padding:22px 18px 20px;">
                       <p style="margin:0 0 8px;color:#c9c4bd;font-size:10px;font-weight:700;letter-spacing:2px;line-height:1.4;">
                         YOUR ONE-TIME CODE
@@ -110,7 +106,7 @@ export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
               </td>
             </tr>
             <tr>
-              <td style="padding:20px 32px;background-color:#f6f4f0;border-top:1px solid #e8e4de;">
+              <td style="padding:20px 32px;background-color:#f6f4f0;">
                 <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">
                   ${safeSafety}
                 </p>
