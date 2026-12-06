@@ -352,6 +352,11 @@ export function IntegrationsPage() {
                   LIVE — production
                 </option>
               </select>
+              {!canCreateLive ? (
+                <p className="text-xs font-normal text-muted-foreground">
+                  Live API keys require an approved merchant account.
+                </p>
+              ) : null}
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Expires at (optional)

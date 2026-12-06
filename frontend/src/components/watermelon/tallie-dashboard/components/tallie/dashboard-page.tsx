@@ -4,6 +4,8 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { formatAmountFromMinorUnits } from "@/lib/merchant-transactions";
+import { StatusPill } from "@/components/StatusPill";
+import { statusMeta, type MerchantProfile } from "@/lib/profile";
 import { useResource } from "@/lib/use-resource";
 import { Banknote, Clock3, Coins, Receipt } from "lucide-react";
 import {
@@ -170,6 +172,9 @@ export function DashboardPage() {
     if (statusFilter !== "all") query.set("status", statusFilter);
     return api<TransactionsPage>(`/transactions?${query.toString()}`);
   }, statusFilter);
+  const profile = useResource(() =>
+    api<MerchantProfile>("/merchants/profile"),
+  );
 
   useLayoutEffect(() => {
     statusFilterRef.current = statusFilter;
@@ -245,6 +250,30 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
+      {profile.status === "success" &&
+      profile.data.accountStatus !== "APPROVED" ? (
+        <section
+          role="status"
+          className="flex flex-col gap-3 border border-warning/30 bg-warning/10 px-4 py-4 sm:px-5 sm:py-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <StatusPill status={profile.data.accountStatus} />
+            <DashboardLink
+              href="/verification"
+              className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              View verification
+            </DashboardLink>
+          </div>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            {statusMeta(profile.data.accountStatus).summary}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            You can create payment links once your account is approved.
+          </p>
+        </section>
+      ) : null}
+
       <section className="flex flex-col gap-5 border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-2xl font-semibold tracking-tight text-primary">
