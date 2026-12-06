@@ -66,6 +66,7 @@ function VerificationContent({
 }) {
   const { expireSession } = useAuth();
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadSectionRef = useRef<HTMLElement>(null);
   const [documentType, setDocumentType] =
     useState<DocumentType>("NATIONAL_ID_FRONT");
   const [file, setFile] = useState<File | null>(null);
@@ -88,6 +89,20 @@ function VerificationContent({
   const canSubmit =
     Boolean(profile.businessName?.trim() && profile.businessType) &&
     missingRequired.length === 0;
+
+  function focusUploadFor(type: DocumentType) {
+    if (!editable) return;
+    setDocumentType(type);
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+    setError(null);
+    setMessage(null);
+    uploadSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+    fileInput.current?.focus({ preventScroll: true });
+  }
 
   async function uploadDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -231,6 +246,13 @@ function VerificationContent({
                         ? ` · Reviewed ${formatDate(document.reviewedAt) ?? "date unavailable"}`
                         : ""}
                     </p>
+                    <p className="text-xs text-muted-foreground">
+                      {document.mimeType} ·{" "}
+                      {(document.fileSizeBytes / (1024 * 1024)).toFixed(2)} MiB
+                      {document.expiresAt
+                        ? ` · Expires ${formatDate(document.expiresAt) ?? "date unavailable"}`
+                        : ""}
+                    </p>
                     {document.rejectionNote ? (
                       <p className="mt-1 text-sm text-destructive">
                         {document.rejectionNote}
@@ -281,21 +303,33 @@ function VerificationContent({
                     </p>
                   ) : null}
                 </div>
-                <span
-                  className={`w-fit px-2.5 py-1 text-xs font-medium ${
-                    item.state === "uploaded"
-                      ? "text-success"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {item.state === "uploaded"
-                    ? "Uploaded"
-                    : item.state === "rejected"
-                      ? "Rejected"
-                      : item.state === "expired"
-                        ? "Expired"
-                        : "Missing"}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`w-fit px-2.5 py-1 text-xs font-medium ${
+                      item.state === "uploaded"
+                        ? "text-success"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {item.state === "uploaded"
+                      ? "Uploaded"
+                      : item.state === "rejected"
+                        ? "Rejected"
+                        : item.state === "expired"
+                          ? "Expired"
+                          : "Missing"}
+                  </span>
+                  {editable ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => focusUploadFor(item.type)}
+                    >
+                      {item.state === "uploaded" ? "Replace" : "Upload"}
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -303,7 +337,10 @@ function VerificationContent({
       ) : null}
 
       {editable ? (
-        <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
+        <section
+          ref={uploadSectionRef}
+          className="border bg-card px-4 py-4 sm:px-5 sm:py-5"
+        >
           <header className="mb-4 border-b pb-3">
             <h2 className="font-semibold">Add or replace a document</h2>
             <p className="mt-1 text-sm text-muted-foreground">
