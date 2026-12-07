@@ -623,11 +623,17 @@ export class AuthService {
 
     try {
       await this.emailService.sendLoginCode(user.email, code);
-    } catch {
+    } catch (error) {
       await this.databaseService.otpChallenge.update({
         where: { id: challenge.id },
         data: { consumedAt: new Date() },
       });
+
+      const failureType =
+        error instanceof Error ? error.name : 'UnknownError';
+      this.logger.warn(
+        `Login verification code delivery failed for merchant ${user.id}: ${failureType}`,
+      );
 
       throw new ServiceUnavailableException(
         'Unable to send the login verification code. Please try again.',
