@@ -553,6 +553,42 @@ describe('AuthController email verification', () => {
     expect(authService.verifyEmail).toHaveBeenCalledWith(dto);
   });
 
+  it('uses a secure cross-site cookie for an HTTPS frontend origin', async () => {
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.FRONTEND_URL = 'https://solaris.example';
+    process.env.NODE_ENV = 'development';
+    authService.verifyEmail.mockResolvedValue({
+      message: 'Email verified successfully',
+      email: 'merchant@example.com',
+      continueToLogin: false,
+      accessToken: 'signed.jwt.token',
+    });
+    const dto = { token: 'a'.repeat(43) };
+
+    try {
+      const response = await request(app.getHttpServer())
+        .post('/auth/verify-email')
+        .send(dto)
+        .expect(201);
+
+      const cookies = response.headers['set-cookie'] as unknown as string[];
+      expect(cookies[0]).toContain('Secure');
+      expect(cookies[0]).toContain('SameSite=None');
+    } finally {
+      if (previousFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+      } else {
+        process.env.FRONTEND_URL = previousFrontendUrl;
+      }
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+    }
+  });
+
   it('does not set a session cookie for login-origin verification', async () => {
     authService.verifyEmail.mockResolvedValue({
       message: 'Email verified successfully',

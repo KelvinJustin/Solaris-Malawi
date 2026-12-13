@@ -49,13 +49,27 @@ const COOKIE_NAME = 'access_token';
 const MERCHANT_HOME = '/home';
 
 // Shared settings for creating and clearing the authentication cookie.
+function useSecureCrossSiteCookies() {
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (frontendUrl) {
+    try {
+      return new URL(frontendUrl).protocol === 'https:';
+    } catch {
+      return process.env.NODE_ENV === 'production';
+    }
+  }
+
+  return process.env.NODE_ENV === 'production';
+}
+
 function cookieOptions() {
-  const isProduction = process.env.NODE_ENV === 'production';
+  const secureCrossSite = useSecureCrossSiteCookies();
 
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? ('none' as const) : ('lax' as const),
+    secure: secureCrossSite,
+    sameSite: secureCrossSite ? ('none' as const) : ('lax' as const),
     path: '/',
   };
 }
