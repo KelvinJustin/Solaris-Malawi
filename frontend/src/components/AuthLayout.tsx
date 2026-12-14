@@ -1,22 +1,41 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import logo from "@/assets/logo.png";
+import visual from "@/assets/platform-analytics.jpg";
 import { Building2, KeyRound, LockKeyhole, Mail, Phone, type LucideIcon } from "lucide-react";
 import "./AuthLayout.css";
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <main className="auth-layout">
-      <div className="auth-layout__shell">
-        <img src={logo} alt="Solaris" className="auth-layout__logo" />
-        <div className="auth-layout__card">
-          <header className="auth-layout__header">
-            <p className="auth-layout__eyebrow">Merchant account</p>
-            <h1 className="auth-layout__title">{title}</h1>
-            <p className="auth-layout__subtitle">{subtitle}</p>
-          </header>
-          <div className="mt-6">{children}</div>
+      <div className="auth-layout__body">
+        <div className="auth-layout__visual" aria-hidden="true">
+          <img src={visual} alt="" />
+          <div className="auth-layout__visual-shade" />
+          <p className="auth-layout__visual-caption">
+            Payments infrastructure for African merchants.
+          </p>
+        </div>
+        <div className="auth-layout__main">
+          <img src={logo} alt="Solaris" className="auth-layout__logo" />
+          <div className="auth-layout__shell">
+            <div className="auth-layout__card">
+              <header className="auth-layout__header">
+                <p className="auth-layout__eyebrow">Merchant account</p>
+                <h1 className="auth-layout__title">{title}</h1>
+                <p className="auth-layout__subtitle">{subtitle}</p>
+              </header>
+              <div className="mt-6">{children}</div>
+            </div>
+          </div>
         </div>
       </div>
+      <footer className="auth-layout__footer">
+        <span>© {new Date().getFullYear()} Solaris. All rights reserved.</span>
+        <Link to="/" className="auth-layout__footer-link">
+          Back to website
+        </Link>
+      </footer>
     </main>
   );
 }

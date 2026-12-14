@@ -1,10 +1,25 @@
 .auth-layout {
   display: flex;
   min-height: 100vh;
+  flex-direction: column;
+  background: var(--color-background);
+}
+
+.auth-layout__body {
+  display: flex;
+  flex: 1;
+}
+
+.auth-layout__visual {
+  display: none;
+}
+
+.auth-layout__main {
+  display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   padding: 2.5rem 1.25rem;
-  background: var(--color-background);
 }
 
 .auth-layout__shell {
@@ -16,6 +31,27 @@
   width: auto;
   height: 4.5rem;
   margin: 0 auto 1.75rem;
+}
+
+.auth-layout__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid var(--color-border);
+  padding: 0.9rem 1.5rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.auth-layout__footer-link {
+  color: var(--color-muted-foreground);
+  text-underline-offset: 0.2em;
+}
+
+.auth-layout__footer-link:hover {
+  color: var(--color-foreground);
+  text-decoration: underline;
 }
 
 .auth-layout__card {
@@ -158,14 +194,62 @@
   text-decoration: underline;
 }
 
+@media (min-width: 64rem) {
+  .auth-layout__visual {
+    position: relative;
+    display: block;
+    flex: 0 0 50%;
+    overflow: hidden;
+  }
+
+  .auth-layout__visual img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .auth-layout__visual-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--color-background) 82%, transparent),
+      color-mix(in oklab, var(--color-background) 35%, transparent) 45%,
+      color-mix(in oklab, var(--color-background) 10%, transparent)
+    );
+  }
+
+  .auth-layout__visual-caption {
+    position: absolute;
+    right: 2.5rem;
+    bottom: 2.5rem;
+    left: 2.5rem;
+    margin: 0;
+    color: var(--color-foreground);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.5;
+  }
+}
+
 @media (max-width: 30rem) {
-  .auth-layout {
+  .auth-layout__main {
     padding: 1.5rem 1rem;
   }
 
   .auth-layout__logo {
     height: 3.75rem;
     margin-bottom: 1.25rem;
+  }
+
+  .auth-layout__footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding-inline: 1rem;
   }
 }
 
