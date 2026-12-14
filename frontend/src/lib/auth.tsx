@@ -21,7 +21,7 @@ export type MerchantPasskey = {
 };
 
 export type LoginChallenge =
-  | { method: "EMAIL_OTP"; email: string }
+  | { method: "SESSION"; redirectTo?: string }
   | { method: "TOTP"; challengeToken: string };
 
 export type TotpStatus = {
@@ -50,10 +50,8 @@ type Status =
 type AuthContextValue = {
   status: Status;
   merchant: Merchant | null;
-  /** Step 1 of login: checks credentials and starts the configured second-factor challenge. */
+  /** Checks credentials. Password-only accounts are signed in immediately; TOTP accounts get a challenge. */
   login: (email: string, password: string) => Promise<LoginChallenge>;
-  /** Step 2 of login: checks the emailed code. The server sets the cookie, then we load the identity. */
-  verifyLogin: (email: string, code: string) => Promise<void>;
   /** Completes TOTP or recovery-code sign-in. */
   verifyTotpLogin: (challengeToken: string, code: string) => Promise<void>;
   /** Passwordless sign-in with a discoverable WebAuthn credential. */
@@ -96,7 +94,7 @@ export function isEmailNotVerified(err: unknown): boolean {
 
 export class LoginSessionError extends Error {
   constructor(cause: unknown) {
-    super("The code was accepted, but your session could not be established.", { cause });
+    super("Login succeeded, but your session could not be established.", { cause });
     this.name = "LoginSessionError";
   }
 }
@@ -122,23 +120,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [restore]);
 
   const login = useCallback(async (email: string, password: string) => {
-    // No cookie is issued here, so the status must stay "unauthenticated" until verifyLogin succeeds.
-    return api<LoginChallenge>("/auth/login", {
+    const challenge = await api<LoginChallenge>("/auth/login", {
       method: "POST",
       body: { email, password },
     });
-  }, []);
 
-  const verifyLogin = useCallback(async (email: string, code: string) => {
-    // The server sets the HTTP-only access_token cookie; JavaScript never handles the JWT.
-    await api("/auth/verify-login", { method: "POST", body: { email, code } });
-    // The response carries no identity, so ask the server who we are.
-    try {
-      setMerchant(await api<Merchant>("/auth/me"));
-    } catch (error) {
-      throw new LoginSessionError(error);
+    if (challenge.method === "SESSION") {
+      // The server set the HTTP-only access_token cookie; load the identity it represents.
+      try {
+        setMerchant(await api<Merchant>("/auth/me"));
+      } catch (error) {
+        throw new LoginSessionError(error);
+      }
+      setStatus("authenticated");
     }
-    setStatus("authenticated");
+
+    return challenge;
   }, []);
 
   const verifyTotpLogin = useCallback(
@@ -343,7 +340,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       merchant,
       login,
-      verifyLogin,
       verifyTotpLogin,
       loginWithPasskey,
       listPasskeys,
@@ -368,7 +364,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       merchant,
       login,
-      verifyLogin,
       verifyTotpLogin,
       loginWithPasskey,
       listPasskeys,

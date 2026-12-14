@@ -25,7 +25,6 @@ import { CurrentUser } from './current-user.decorator.js';
 import { RegisterAuthDto } from './dto/register-auth.dto.js';
 import { LoginAuthDto } from './dto/login-auth.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
-import { VerifyLoginDto } from './dto/verify-login.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { PasskeyAuthenticationVerifyDto } from './dto/passkey-authentication-verify.dto.js';
 import { PasskeyRegistrationOptionsDto } from './dto/passkey-registration-options.dto.js';
@@ -107,32 +106,25 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
-  // POST /auth/login — validate credentials and choose the configured second
-  // factor. No session token is issued until that factor is verified.
+  // POST /auth/login — validate credentials. Accounts without TOTP receive the
+  // session cookie immediately; accounts with TOTP receive a challenge token
+  // for the authenticator step.
   @Post('login')
-  login(@Body() dto: LoginAuthDto) {
-    return this.authService.login(dto);
-  }
-
-  // POST /auth/verify-login — step 2: check the emailed OTP. Only if the
-  // code matches does AuthService set the access_token cookie.
-  // This is a brute-force target — that's why ArcjetGuard's rate limit
-  // (60/min/IP) protects it. Consider a stricter slidingWindow rule later.
-  @Post('verify-login')
-  async verifyLogin(
-    @Body() dto: VerifyLoginDto,
+  async login(
+    @Body() dto: LoginAuthDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    // Verify the one-time login code and generate an access token.
-    const result = await this.authService.verifyLogin(dto, {
+    const result = await this.authService.login(dto, {
       userAgent: request.get('user-agent'),
     });
-    // Attach the newly generated JWT access token as an HTTP-only cookie on the response.
-    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
-    // Return a success message confirming the login operation.
-    // A JSON API cannot redirect the browser itself, so name the page the client must open next.
-    return { message: 'Login successful', redirectTo: MERCHANT_HOME };
+
+    if ('accessToken' in result) {
+      response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
+      return { method: 'SESSION', redirectTo: MERCHANT_HOME };
+    }
+
+    return result;
   }
 
   @Post('verify-totp-login')

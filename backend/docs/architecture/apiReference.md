@@ -10,8 +10,7 @@ Unless a route is explicitly public or identified as a merchant API route, a val
 |---|---|---|---|---|---|
 | App | `GET` | `/v1/test` | Public | none | simple API-running message; not a dependency readiness check |
 | Auth | `POST` | `/v1/auth/register` | Public | `name`, `email`, `password`, `phone` | `201` with verification email status |
-| Auth | `POST` | `/v1/auth/login` | Public | `email`, `password` | `201` with email-OTP or TOTP challenge |
-| Auth | `POST` | `/v1/auth/verify-login` | Public | `email`, `code` | verifies email OTP and sets `access_token` cookie |
+| Auth | `POST` | `/v1/auth/login` | Public | `email`, `password` | `201` with `SESSION` result and `access_token` cookie, or a TOTP challenge |
 | Auth | `POST` | `/v1/auth/verify-totp-login` | Public | `challengeToken`, authenticator or recovery `code` | verifies TOTP and sets `access_token` cookie |
 | Auth | `POST` | `/v1/auth/password/change` | Merchant JWT | `currentPassword`, `newPassword` (10–100 characters) | verifies current password and updates password |
 | Auth | `GET` | `/v1/auth/notifications/login-alerts` | Merchant JWT | none | current email login-alert preference |

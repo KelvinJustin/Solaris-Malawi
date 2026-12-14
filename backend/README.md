@@ -240,8 +240,7 @@ All backend routes are versioned under `/v1`. The [Bruno API Collection](./api-c
 | `POST` | `/v1/auth/register` | Public | Register a merchant with email, password, name, and phone. |
 | `POST` | `/v1/auth/verify-email` | Public | Consume a single-use registration verification link. |
 | `POST` | `/v1/auth/resend-verification` | Public | Request another email-verification link. |
-| `POST` | `/v1/auth/login` | Public | Check credentials and return an email-OTP or TOTP challenge. |
-| `POST` | `/v1/auth/verify-login` | Public | Validate email OTP and set the HTTP-only `access_token` cookie. |
+| `POST` | `/v1/auth/login` | Public | Check credentials; set the session cookie or return a TOTP challenge. |
 | `POST` | `/v1/auth/verify-totp-login` | Public | Validate authenticator/recovery code and set the HTTP-only `access_token` cookie. |
 | `POST` | `/v1/auth/passkeys/authentication/options` | Public | Start passwordless, discoverable passkey sign-in. |
 | `POST` | `/v1/auth/passkeys/authentication/verify` | Public | Verify a passkey and set the HTTP-only `access_token` cookie. |

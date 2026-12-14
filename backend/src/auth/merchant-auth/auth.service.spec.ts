@@ -17,7 +17,7 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import * as bcrypt from 'bcrypt';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from './auth.service.js';
@@ -33,12 +33,6 @@ vi.mock('@simplewebauthn/server', () => ({
 }));
 
 const OTP_SECRET = 'test-otp-secret';
-
-function hashOtp(merchantId: string, code: string): string {
-  return createHmac('sha256', OTP_SECRET)
-    .update(`${merchantId}:${code}`)
-    .digest('hex');
-}
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -140,21 +134,6 @@ describe('AuthService', () => {
     profile: {
       accountStatus: 'PENDING_SUBMISSION',
     },
-  });
-
-  const makeChallenge = (
-    code: string,
-    overrides: Record<string, unknown> = {},
-  ) => ({
-    id: 'otp-challenge-1',
-    merchantId,
-    purpose: 'LOGIN',
-    codeHash: hashOtp(merchantId, code),
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-    attempts: 0,
-    consumedAt: null,
-    createdAt: new Date(),
-    ...overrides,
   });
 
   const makeVerificationToken = (
@@ -544,16 +523,15 @@ describe('AuthService', () => {
       expect(emailService.sendLoginCode).not.toHaveBeenCalled();
     });
 
-    it('creates a login challenge and emails the OTP', async () => {
+    it('issues a session after valid credentials', async () => {
       database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
 
-      const result = await service.login({ email, password });
+      const result = await service.login(
+        { email, password },
+        { userAgent: 'Solaris browser' },
+      );
 
-      expect(result).toEqual({
-        method: 'EMAIL_OTP',
-        message: 'Login verification code sent',
-        email,
-      });
+      expect(result).toEqual({ accessToken: 'test-jwt' });
 
       expect(database.otpChallenge.updateMany).toHaveBeenCalledWith({
         where: {
@@ -566,19 +544,17 @@ describe('AuthService', () => {
         },
       });
 
-      expect(database.otpChallenge.create).toHaveBeenCalledWith({
-        data: {
-          merchantId,
-          purpose: 'LOGIN',
-          codeHash: expect.any(String),
-          expiresAt: expect.any(Date),
-        },
-      });
-
-      expect(emailService.sendLoginCode).toHaveBeenCalledWith(
+      expect(database.otpChallenge.create).not.toHaveBeenCalled();
+      expect(emailService.sendLoginCode).not.toHaveBeenCalled();
+      expect(jwtService.signAsync).toHaveBeenCalledWith({
+        sub: merchantId,
         email,
-        expect.stringMatching(/^\d{6}$/),
-      );
+        jti: expect.any(String),
+      });
+      expect(emailService.sendLoginAlert).toHaveBeenCalledWith(email, {
+        signedInAt: expect.any(Date),
+        userAgent: 'Solaris browser',
+      });
     });
 
     it('requires an authenticator challenge instead of email when 2FA is enabled', async () => {
@@ -594,8 +570,10 @@ describe('AuthService', () => {
 
       const result = await service.login({ email, password });
 
-      expect(result).toMatchObject({ method: 'TOTP' });
-      expect(result.challengeToken).toEqual(expect.any(String));
+      expect(result).toMatchObject({
+        method: 'TOTP',
+        challengeToken: expect.any(String),
+      });
       expect(database.totpLoginChallenge.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -622,8 +600,10 @@ describe('AuthService', () => {
 
       const result = await service.login({ email, password });
 
-      expect(result).toMatchObject({ method: 'TOTP' });
-      expect(result.challengeToken).toEqual(expect.any(String));
+      expect(result).toMatchObject({
+        method: 'TOTP',
+        challengeToken: expect.any(String),
+      });
       expect(database.totpLoginChallenge.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -637,240 +617,21 @@ describe('AuthService', () => {
       expect(emailService.sendLoginCode).not.toHaveBeenCalled();
     });
 
-    it('consumes the newly created challenge if email delivery fails', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-
-      emailService.sendLoginCode.mockRejectedValue(
-        new Error('SMTP unavailable'),
-      );
-
-      await expect(service.login({ email, password })).rejects.toThrow(
-        ServiceUnavailableException,
-      );
-
-      expect(database.otpChallenge.update).toHaveBeenCalledWith({
-        where: { id: 'otp-challenge-1' },
-        data: { consumedAt: expect.any(Date) },
+    it('skips the login alert email when the merchant has disabled alerts', async () => {
+      database.merchant.findUnique.mockResolvedValue({
+        ...verifiedMerchant(),
+        loginAlertsEnabled: false,
       });
+
+      await service.login({ email, password });
+
+      expect(emailService.sendLoginAlert).not.toHaveBeenCalled();
     });
   });
 
   // ------------------------------------------------------------
   // LOGIN — SECOND FACTOR
   // ------------------------------------------------------------
-
-  describe('verifyLogin', () => {
-    it('rejects an unknown merchant', async () => {
-      database.merchant.findUnique.mockResolvedValue(null);
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-
-      expect(database.otpChallenge.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('does not accept an email OTP after TOTP has been enabled', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.merchantTwoFactor.findUnique.mockResolvedValue({
-        enabled: true,
-      });
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-
-      expect(database.otpChallenge.findFirst).not.toHaveBeenCalled();
-      expect(jwtService.signAsync).not.toHaveBeenCalled();
-    });
-
-    describe('verifyTotpLogin', () => {
-      it('issues a session after consuming a valid TOTP challenge and time step', async () => {
-        database.totpLoginChallenge.findUnique.mockResolvedValue({
-          id: 'totp-challenge-1',
-          consumedAt: null,
-          expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-          attempts: 0,
-          merchant: verifiedMerchant(),
-        });
-        database.merchantTwoFactor.findUnique.mockResolvedValue({
-          merchantId,
-          enabled: true,
-          confirmedAt: new Date(),
-          secretCiphertext: 'ciphertext',
-          secretIv: 'iv',
-          secretAuthTag: 'tag',
-          lastUsedStep: null,
-          failedAttempts: 0,
-          lockedUntil: null,
-        });
-        totpService.decryptSecret.mockReturnValue('totp-secret');
-        totpService.verifyCode.mockResolvedValue(60_000_000);
-
-        const result = await service.verifyTotpLogin({
-          challengeToken: 'A'.repeat(43),
-          code: '123456',
-        });
-
-        expect(result.accessToken).toBe('test-jwt');
-        expect(totpService.verifyCode).toHaveBeenCalledWith(
-          '123456',
-          'totp-secret',
-          undefined,
-        );
-        expect(database.merchantTwoFactor.updateMany).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: expect.objectContaining({
-              merchantId,
-              enabled: true,
-              lastUsedStep: null,
-            }),
-            data: expect.objectContaining({ lastUsedStep: 60_000_000n }),
-          }),
-        );
-        expect(database.totpLoginChallenge.updateMany).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: expect.objectContaining({ id: 'totp-challenge-1' }),
-            data: { consumedAt: expect.any(Date) },
-          }),
-        );
-      });
-    });
-
-    it('rejects an unverified merchant', async () => {
-      database.merchant.findUnique.mockResolvedValue({
-        ...verifiedMerchant(),
-        emailVerifiedAt: null,
-      });
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('rejects a missing challenge', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(null);
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('rejects an expired challenge', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('123456', {
-          expiresAt: new Date(Date.now() - 1000),
-        }),
-      );
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('rejects a challenge that has reached the attempt limit', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('123456', { attempts: 5 }),
-      );
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('increments attempts and rejects an incorrect OTP', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('654321'),
-      );
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-
-      expect(database.otpChallenge.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: 'otp-challenge-1',
-          consumedAt: null,
-          attempts: { lt: 5 },
-          expiresAt: { gt: expect.any(Date) },
-        },
-        data: {
-          attempts: { increment: 1 },
-        },
-      });
-
-      expect(jwtService.signAsync).not.toHaveBeenCalled();
-    });
-
-    it('consumes a valid OTP and issues a JWT', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('123456'),
-      );
-
-      const result = await service.verifyLogin({
-        email,
-        code: '123456',
-      }, { userAgent: 'Solaris browser' });
-
-      expect(database.otpChallenge.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: 'otp-challenge-1',
-          codeHash: hashOtp(merchantId, '123456'),
-          consumedAt: null,
-          attempts: { lt: 5 },
-          expiresAt: { gt: expect.any(Date) },
-        },
-        data: {
-          consumedAt: expect.any(Date),
-        },
-      });
-
-      expect(jwtService.signAsync).toHaveBeenCalledWith({
-        sub: merchantId,
-        email,
-        jti: expect.any(String),
-      });
-
-      expect(result).toEqual({ accessToken: 'test-jwt' });
-      expect(emailService.sendLoginAlert).toHaveBeenCalledWith(email, {
-        signedInAt: expect.any(Date),
-        userAgent: 'Solaris browser',
-      });
-    });
-
-    it('skips login alert email when the merchant has disabled alerts', async () => {
-      database.merchant.findUnique.mockResolvedValue({
-        ...verifiedMerchant(),
-        loginAlertsEnabled: false,
-      });
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('123456'),
-      );
-
-      await service.verifyLogin({ email, code: '123456' });
-
-      expect(emailService.sendLoginAlert).not.toHaveBeenCalled();
-    });
-
-    it('rejects an OTP consumed by another request', async () => {
-      database.merchant.findUnique.mockResolvedValue(verifiedMerchant());
-      database.otpChallenge.findFirst.mockResolvedValue(
-        makeChallenge('123456'),
-      );
-      database.otpChallenge.updateMany.mockResolvedValue({ count: 0 });
-
-      await expect(
-        service.verifyLogin({ email, code: '123456' }),
-      ).rejects.toThrow(UnauthorizedException);
-
-      expect(jwtService.signAsync).not.toHaveBeenCalled();
-    });
-  });
 
   describe('verifyTotpLogin', () => {
     it('issues a session only after consuming a valid TOTP challenge and time step', async () => {

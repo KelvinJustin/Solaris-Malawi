@@ -116,7 +116,7 @@ The token is random, single-use, expires after 10 minutes, and is stored only as
 
 ### Merchant Login — `POST /v1/auth/login`
 
-Checks the merchant password and starts the configured second-factor challenge. This is the first step of login; it does not create a session yet. Public; Arcjet-protected.
+Checks the merchant password. Without authenticator TOTP it creates the session immediately and sets the HTTP-only `access_token` cookie. Public; Arcjet-protected.
 
 **Input — JSON:**
 
@@ -127,44 +127,21 @@ Checks the merchant password and starts the configured second-factor challenge. 
 }
 ```
 
-**Successful email-OTP response — `201`:**
+**Successful password response — `201`:**
 
 ```json
 {
-  "method": "EMAIL_OTP",
-  "message": "Login verification code sent",
-  "email": "jane@example.com"
+  "method": "SESSION",
+  "redirectTo": "/home"
 }
 ```
 
-When authenticator TOTP is enabled, login does not send an email and instead returns:
+When authenticator TOTP is enabled, login does not set a cookie and instead returns:
 
 ```json
 {
   "method": "TOTP",
   "challengeToken": "short-lived-random-challenge"
-}
-```
-
-### Verify Merchant Email Login OTP — `POST /v1/auth/verify-login`
-
-Verifies the login code and starts a merchant session. Public; Arcjet-protected. The response sets the HTTP-only `access_token` cookie.
-
-**Input — JSON:**
-
-```json
-{
-  "email": "jane@example.com",
-  "code": "777899"
-}
-```
-
-**Successful response — `201`:**
-
-```json
-{
-  "message": "Login successful",
-  "redirectTo": "/home"
 }
 ```
 

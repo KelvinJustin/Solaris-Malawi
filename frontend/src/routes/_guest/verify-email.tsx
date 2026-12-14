@@ -114,7 +114,7 @@ function VerifyEmail() {
         hasToken
           ? "Your secure link is ready. Confirm below to verify this email address."
           : reason === "unverified"
-            ? "We sent a secure link to confirm your email. After verifying, return to login to receive your sign-in code."
+            ? "We sent a secure link to confirm your email. After verifying, return to login to sign in."
             : "We sent a secure link to finish setting up your account. Open it to verify your email."
       }
     >
