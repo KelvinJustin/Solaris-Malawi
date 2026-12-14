@@ -16,13 +16,18 @@ enabled authenticator TOTP, which adds a second factor; passkey sign-in
 remains a separate passwordless route. All successful methods issue the same
 cookie-based JWT session.
 
-- **Password:** `POST /auth/login` validates credentials. Without TOTP it sets
-  the `access_token` HTTP-only cookie and returns `{ "method": "SESSION" }`;
-  with TOTP it returns a short-lived challenge without setting a cookie.
+- **Password:** `POST /auth/login` validates credentials, then picks the
+  second factor by account state: TOTP enabled → short-lived challenge;
+  passkey registered → session issued immediately (`{ "method": "SESSION" }`);
+  otherwise (new accounts, no 2FA, no passkey) → emailed OTP challenge
+  (`{ "method": "EMAIL_OTP" }`) verified by `POST /auth/verify-login`.
 - **Password + TOTP:** `POST /auth/login` returns a short-lived challenge without
   sending an email. `POST /auth/verify-totp-login` accepts an authenticator or
   single-use recovery code and issues the cookie only after successful
   verification.
+- **Password + email OTP:** `POST /auth/login` creates a 10-minute, single-use
+  code and emails it. `POST /auth/verify-login` accepts the 6-digit code
+  (max 5 attempts) and issues the session only after it matches.
 - **Passkey:** `POST /auth/passkeys/authentication/options` starts discoverable
   sign-in; `POST /auth/passkeys/authentication/verify` verifies the assertion
   and issues the same cookie.
@@ -62,7 +67,8 @@ lifecycle, allowed merchant API routes, and the current TEST/LIVE limitations.
 | `POST` | `/auth/register` | Create a merchant account | No |
 | `POST` | `/auth/verify-email` | Consume a single-use email-verification link | No |
 | `POST` | `/auth/resend-verification` | Email a fresh verification link | No |
-| `POST` | `/auth/login` | Validate credentials; issue JWT cookie or return TOTP challenge | No |
+| `POST` | `/auth/login` | Validate credentials; issue session, or return TOTP/email-OTP challenge | No |
+| `POST` | `/auth/verify-login` | Verify the emailed login code and issue the JWT session | No |
 | `POST` | `/auth/verify-totp-login` | Verify TOTP/recovery code and issue JWT cookie | No |
 | `POST` | `/auth/password/change` | Change password after current-password verification | Yes |
 | `GET` | `/auth/notifications/login-alerts` | Read email login-alert preference | Yes |
@@ -211,9 +217,11 @@ Always answers `200` with a generic message whether or not the account exists, i
 
 **`POST /auth/login`**
 
-Validates email and password. Without TOTP the backend sets the
-`access_token` cookie immediately; with TOTP it returns a short-lived
-challenge for `POST /auth/verify-totp-login` instead.
+Validates email and password, then chooses the second factor:
+
+- **TOTP enabled** → returns a short-lived challenge for `POST /auth/verify-totp-login`.
+- **Passkey registered** → issues the session immediately (`SESSION`).
+- **Otherwise** → creates a 10-minute single-use OTP, emails it, and returns an `EMAIL_OTP` challenge for `POST /auth/verify-login`.
 
 **Request body:**
 ```json
@@ -223,12 +231,22 @@ challenge for `POST /auth/verify-totp-login` instead.
 }
 ```
 
-**Successful password response — `201 Created`** + `Set-Cookie: access_token=<jwt>`:
+**Successful password response — `201 Created`** + `Set-Cookie: access_token=<jwt>` (passkey holders only):
 ```json
 {
   "method": "SESSION",
   "accessToken": "<jwt>",
   "redirectTo": "/home"
+}
+```
+
+When the merchant has no passkey or TOTP, no cookie is set yet. The response is:
+
+```json
+{
+  "method": "EMAIL_OTP",
+  "message": "Login verification code sent",
+  "email": "merchant@example.com"
 }
 ```
 
@@ -253,8 +271,46 @@ The JWT is delivered in the HTTP-only cookie and also returned as `accessToken` 
 **Frontend behavior:**
 1. Submit credentials with `credentials: 'include'`.
 2. For `SESSION`, call `GET /auth/me` to retrieve the merchant identity, then navigate to the dashboard.
-3. For `TOTP`, show the authenticator/recovery-code step and do not navigate yet.
-4. On `401`, display a generic invalid credentials message (do not distinguish "wrong password" from "no account").
+3. For `EMAIL_OTP`, show the "Check your email" code step; "Send a new code" replays `POST /auth/login` with the same credentials.
+4. For `TOTP`, show the authenticator/recovery-code step and do not navigate yet.
+5. On `401`, display a generic invalid credentials message (do not distinguish "wrong password" from "no account").
+
+---
+
+### 2.3a Email OTP login
+
+**`POST /auth/verify-login`**
+
+Second step for merchants without TOTP or a passkey. Verifies the 6-digit
+code emailed by `POST /auth/login`.
+
+**Request body:**
+```json
+{
+  "email": "merchant@example.com",
+  "code": "123456"
+}
+```
+
+**Successful response — `200 OK`** + `Set-Cookie: access_token=<jwt>`:
+```json
+{
+  "message": "Login successful",
+  "redirectTo": "/home",
+  "accessToken": "<jwt>"
+}
+```
+
+Challenges expire after 10 minutes, are single-use, and allow 5 attempts.
+A correct code for an account that later enables TOTP is rejected.
+
+**Errors:**
+
+| Status | Meaning |
+|---|---|
+| `400 Bad Request` | Validation failed (code must be 6 digits) |
+| `401 Unauthorized` | Invalid, expired, or exhausted code |
+| `503 Service Unavailable` | The login code email could not be sent (from `/auth/login`) |
 
 ---
 

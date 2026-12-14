@@ -22,6 +22,7 @@ export type MerchantPasskey = {
 
 export type LoginChallenge =
   | { method: "SESSION"; accessToken: string; redirectTo?: string }
+  | { method: "EMAIL_OTP"; email: string; message?: string }
   | { method: "TOTP"; challengeToken: string };
 
 export type TotpStatus = {
@@ -50,8 +51,10 @@ type Status =
 type AuthContextValue = {
   status: Status;
   merchant: Merchant | null;
-  /** Checks credentials. Password-only accounts are signed in immediately; TOTP accounts get a challenge. */
+  /** Checks credentials. Returns the second factor the account must complete (email OTP or TOTP), or a ready session. */
   login: (email: string, password: string) => Promise<LoginChallenge>;
+  /** Completes the emailed-code sign-in for accounts without TOTP or a passkey. */
+  verifyLogin: (email: string, code: string) => Promise<void>;
   /** Completes TOTP or recovery-code sign-in. */
   verifyTotpLogin: (challengeToken: string, code: string) => Promise<void>;
   /** Passwordless sign-in with a discoverable WebAuthn credential. */
@@ -139,6 +142,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return challenge;
+  }, []);
+
+  const verifyLogin = useCallback(async (email: string, code: string) => {
+    const result = await api<{ accessToken: string }>("/auth/verify-login", {
+      method: "POST",
+      body: { email, code },
+    });
+    setSessionToken(result.accessToken);
+    try {
+      setMerchant(await api<Merchant>("/auth/me"));
+    } catch (error) {
+      throw new LoginSessionError(error);
+    }
+    setStatus("authenticated");
   }, []);
 
   const verifyTotpLogin = useCallback(
@@ -355,6 +372,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       merchant,
       login,
+      verifyLogin,
       verifyTotpLogin,
       loginWithPasskey,
       listPasskeys,
@@ -379,6 +397,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       merchant,
       login,
+      verifyLogin,
       verifyTotpLogin,
       loginWithPasskey,
       listPasskeys,

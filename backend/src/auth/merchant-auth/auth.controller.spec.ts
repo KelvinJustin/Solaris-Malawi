@@ -58,6 +58,9 @@ describe('AuthService', () => {
       create: vi.fn(),
       update: vi.fn(),
     },
+    merchantPasskey: {
+      count: vi.fn().mockResolvedValue(0),
+    },
     revokedToken: {
       create: vi.fn(),
     },
@@ -183,7 +186,7 @@ describe('AuthService', () => {
       expect(email.sendLoginCode).not.toHaveBeenCalled();
     });
 
-    it('issues a session after valid credentials', async () => {
+    it('creates a login OTP challenge after valid credentials', async () => {
       database.merchant.findUnique.mockResolvedValue({
         ...merchant,
         passwordHash: await bcrypt.hash('CorrectPassword123!', 4),
@@ -197,7 +200,11 @@ describe('AuthService', () => {
         { userAgent: 'Solaris browser' },
       );
 
-      expect(result).toEqual({ accessToken: 'signed-test-jwt' });
+      expect(result).toEqual({
+        method: 'EMAIL_OTP',
+        message: 'Login verification code sent',
+        email: merchant.email,
+      });
 
       expect(database.otpChallenge.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -209,19 +216,21 @@ describe('AuthService', () => {
         }),
       );
 
-      expect(database.otpChallenge.create).not.toHaveBeenCalled();
-      expect(email.sendLoginCode).not.toHaveBeenCalled();
-      expect(jwt.signAsync).toHaveBeenCalledWith(
+      expect(database.otpChallenge.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          sub: merchant.id,
-          email: merchant.email,
-          jti: expect.any(String),
+          data: expect.objectContaining({
+            merchantId: merchant.id,
+            purpose: 'LOGIN',
+            codeHash: expect.any(String),
+            expiresAt: expect.any(Date),
+          }),
         }),
       );
-      expect(email.sendLoginAlert).toHaveBeenCalledWith(
+      expect(email.sendLoginCode).toHaveBeenCalledWith(
         merchant.email,
-        expect.objectContaining({ userAgent: 'Solaris browser' }),
+        expect.stringMatching(/^\d{6}$/),
       );
+      expect(jwt.signAsync).not.toHaveBeenCalled();
     });
   });
 
@@ -589,6 +598,86 @@ describe('AuthController password login', () => {
       challengeToken: 'a'.repeat(43),
     });
     expect(response.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('returns an email-OTP challenge without setting a cookie', async () => {
+    authService.login.mockResolvedValue({
+      method: 'EMAIL_OTP',
+      message: 'Login verification code sent',
+      email: 'merchant@example.com',
+    });
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'merchant@example.com', password: 'CorrectPassword123!' })
+      .expect(201);
+
+    expect(response.body).toEqual({
+      method: 'EMAIL_OTP',
+      message: 'Login verification code sent',
+      email: 'merchant@example.com',
+    });
+    expect(response.headers['set-cookie']).toBeUndefined();
+  });
+});
+
+describe('AuthController email OTP login', () => {
+  let app: INestApplication;
+  const authService = { verifyLogin: vi.fn() };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const module = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [{ provide: AuthService, useValue: authService }],
+    })
+      .overrideGuard(ArcjetGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = module.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app?.close();
+  });
+
+  it('sets the session cookie and returns the JWT after OTP verification', async () => {
+    authService.verifyLogin.mockResolvedValue({
+      accessToken: 'signed.otp.jwt',
+    });
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/verify-login')
+      .send({ email: 'merchant@example.com', code: '123456' })
+      .set('User-Agent', 'Solaris test browser')
+      .expect(201);
+
+    expect(response.body).toEqual({
+      message: 'Login successful',
+      redirectTo: '/home',
+      accessToken: 'signed.otp.jwt',
+    });
+    const cookies = response.headers['set-cookie'] as unknown as string[];
+    expect(cookies[0]).toContain('access_token=signed.otp.jwt');
+    expect(cookies[0]).toContain('HttpOnly');
+    expect(authService.verifyLogin).toHaveBeenCalledWith(
+      { email: 'merchant@example.com', code: '123456' },
+      { userAgent: 'Solaris test browser' },
+    );
+  });
+
+  it('rejects a malformed code before reaching the service', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/verify-login')
+      .send({ email: 'merchant@example.com', code: '12ab56' })
+      .expect(400);
+
+    expect(authService.verifyLogin).not.toHaveBeenCalled();
   });
 });
 

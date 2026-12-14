@@ -27,15 +27,31 @@ vi.mock("@simplewebauthn/browser", () => ({
 
 installFakeApi();
 
-/** Fakes a merchant who is logged out until POST /auth/login issues a session. */
-function fakePasswordLogin() {
+/** Fakes a merchant without 2FA or passkeys: password login emails an OTP. */
+function fakeEmailOtpLogin(code = "123456") {
+  let loggedIn = false;
+  routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
+  routes["POST /v1/auth/login"] = (body) => {
+    expect(body).toEqual({ email: "merchant@example.com", password: "secret123" });
+    return {
+      status: 201,
+      json: { method: "EMAIL_OTP", message: "Login verification code sent", email: "merchant@example.com" },
+    };
+  };
+  routes["POST /v1/auth/verify-login"] = (body) => {
+    expect(body).toEqual({ email: "merchant@example.com", code });
+    loggedIn = true;
+    return { status: 200, json: { message: "Login successful", accessToken: "otp-token" } };
+  };
+}
+
+/** Fakes a merchant with a registered passkey: password login issues a session directly. */
+function fakePasskeyHolderLogin() {
   let loggedIn = false;
   routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
   routes["POST /v1/auth/login"] = (body) => {
     expect(body).toEqual({ email: "merchant@example.com", password: "secret123" });
     loggedIn = true;
-    // The real backend sets the access_token cookie AND returns the JWT for
-    // the Bearer header; the fake /auth/me above models the result.
     return {
       status: 201,
       json: { method: "SESSION", accessToken: "session-token-1", redirectTo: "/home" },
@@ -49,6 +65,13 @@ async function submitCredentials(email = "merchant@example.com", password = "sec
   await user.type(screen.getByLabelText("Password"), password);
   await user.click(screen.getByRole("button", { name: "Log in" }));
   return user;
+}
+
+async function submitEmailCode(user: ReturnType<typeof userEvent.setup>, code = "123456") {
+  const field = await screen.findByLabelText("Login code");
+  await user.clear(field);
+  await user.type(field, code);
+  await user.click(screen.getByRole("button", { name: "Verify and log in" }));
 }
 
 describe("API base URL", () => {
@@ -136,8 +159,23 @@ describe("public landing page", () => {
 });
 
 describe("login", () => {
-  it("password login creates the session and lands on the dashboard", async () => {
-    fakePasswordLogin();
+  it("password login emails an OTP, then the code creates the session", async () => {
+    fakeEmailOtpLogin();
+    renderApp("/login");
+    const user = await submitCredentials();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    await submitEmailCode(user);
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(calls.map((c) => c.key).filter((k) => k.includes("/auth/"))).toEqual([
+      ME,
+      "POST /v1/auth/login",
+      "POST /v1/auth/verify-login",
+      ME,
+    ]);
+  });
+
+  it("password login goes straight to the dashboard for passkey holders", async () => {
+    fakePasskeyHolderLogin();
     renderApp("/login");
     await submitCredentials();
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
@@ -146,6 +184,34 @@ describe("login", () => {
       "POST /v1/auth/login",
       ME,
     ]);
+  });
+
+  it("rejects a wrong email code and accepts a resent one", async () => {
+    let attempts = 0;
+    let loggedIn = false;
+    routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
+    routes["POST /v1/auth/login"] = () => ({
+      status: 201,
+      json: { method: "EMAIL_OTP", email: "merchant@example.com" },
+    });
+    routes["POST /v1/auth/verify-login"] = (body) => {
+      attempts += 1;
+      if ((body as { code: string }).code !== "654321") {
+        return { status: 401, json: { message: "Invalid or expired login verification code" } };
+      }
+      loggedIn = true;
+      return { status: 200, json: { message: "Login successful", accessToken: "otp-token" } };
+    };
+    renderApp("/login");
+    const user = await submitCredentials();
+    await screen.findByRole("heading", { name: "Check your email" });
+    await submitEmailCode(user, "000000");
+    expect(await screen.findByRole("alert")).toHaveTextContent("wrong or has expired");
+    await user.click(screen.getByRole("button", { name: "Send a new code" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("We sent a new code");
+    await submitEmailCode(user, "654321");
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(attempts).toBe(2);
   });
 
   describe("TOTP login", () => {
@@ -194,14 +260,15 @@ describe("login", () => {
   });
 
   it("stores the session token and sends it as a Bearer header", async () => {
-    fakePasswordLogin();
+    fakeEmailOtpLogin();
     renderApp("/login");
-    await submitCredentials();
+    const user = await submitCredentials();
+    await submitEmailCode(user);
     await screen.findByRole("heading", { name: "Overview" });
-    expect(localStorage.getItem("solaris.session_token")).toBe("session-token-1");
+    expect(localStorage.getItem("solaris.session_token")).toBe("otp-token");
     const lastMe = calls.filter((c) => c.key === ME).at(-1)!;
     expect(lastMe.init?.headers).toMatchObject({
-      Authorization: "Bearer session-token-1",
+      Authorization: "Bearer otp-token",
     });
   });
 
@@ -359,8 +426,13 @@ describe("verify email", () => {
       loggedIn = true;
       return {
         status: 201,
-        json: { method: "SESSION", accessToken: "session-token-2", redirectTo: "/home" },
+        json: { method: "EMAIL_OTP", email: "merchant@example.com" },
       };
+    };
+    routes["POST /v1/auth/verify-login"] = (body) => {
+      expect(body).toEqual({ email: "merchant@example.com", code: "123456" });
+      loggedIn = true;
+      return { status: 200, json: { message: "Login successful", accessToken: "otp-token" } };
     };
     routes["POST /v1/auth/resend-verification"] = (body) => {
       expect(body).toEqual({ email: "merchant@example.com" });
@@ -403,6 +475,7 @@ describe("verify email", () => {
 
     await user.type(screen.getByLabelText("Password"), "secret123");
     await user.click(screen.getByRole("button", { name: "Log in" }));
+    await submitEmailCode(user);
 
     expect(
       await screen.findByRole("heading", { name: "Overview" }),

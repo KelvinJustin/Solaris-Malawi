@@ -25,13 +25,16 @@ import {
   createHash,
   createHmac,
   randomBytes,
+  randomInt,
   randomUUID,
+  timingSafeEqual,
 } from 'node:crypto';
 
 import { DatabaseService } from '../../database/database.service.js';
 import { EmailService } from '../../email/email.service.js';
 
 import { LoginAuthDto } from './dto/login-auth.dto.js';
+import { VerifyLoginDto } from './dto/verify-login.dto.js';
 import { RegisterAuthDto } from './dto/register-auth.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
@@ -98,6 +101,19 @@ export class AuthService {
   // ============================================================
   // SHARED OTP UTILITIES
   // ============================================================
+
+  /**
+   * Hashes a merchant OTP using a server-side secret so the database stores
+   * only the derived value and never the raw one-time code.
+   */
+  private hashOtp(merchantId: string, code: string): string {
+    return createHmac(
+      'sha256',
+      this.configService.getOrThrow<string>('OTP_SECRET'),
+    )
+      .update(`${merchantId}:${code}`)
+      .digest('hex');
+  }
 
   private hashVerificationToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
@@ -502,6 +518,7 @@ export class AuthService {
     context: LoginAlertContext = {},
   ): Promise<
     | { accessToken: string }
+    | { method: 'EMAIL_OTP'; message: string; email: string }
     | { method: 'TOTP'; challengeToken: string }
   > {
     const { email, password } = loginAuthDto;
@@ -588,6 +605,61 @@ export class AuthService {
       };
     }
 
+    // Merchants with a registered passkey already hold a phishing-resistant
+    // credential, so password login issues the session directly. Everyone
+    // else (new accounts, no 2FA, no passkey) gets an emailed OTP challenge.
+    const passkeyCount = await this.databaseService.merchantPasskey.count({
+      where: { merchantId: user.id },
+    });
+
+    if (passkeyCount === 0) {
+      await this.databaseService.otpChallenge.updateMany({
+        where: {
+          merchantId: user.id,
+          purpose: 'LOGIN',
+          consumedAt: null,
+        },
+        data: { consumedAt: new Date() },
+      });
+
+      const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+      const challenge = await this.databaseService.otpChallenge.create({
+        data: {
+          merchantId: user.id,
+          purpose: 'LOGIN',
+          codeHash: this.hashOtp(user.id, code),
+          expiresAt,
+        },
+      });
+
+      try {
+        await this.emailService.sendLoginCode(user.email, code);
+      } catch (error) {
+        await this.databaseService.otpChallenge.update({
+          where: { id: challenge.id },
+          data: { consumedAt: new Date() },
+        });
+
+        const failureType =
+          error instanceof Error ? error.name : 'UnknownError';
+        this.logger.warn(
+          `Login verification code delivery failed for merchant ${user.id}: ${failureType}`,
+        );
+
+        throw new ServiceUnavailableException(
+          'Unable to send the login verification code. Please try again.',
+        );
+      }
+
+      return {
+        method: 'EMAIL_OTP' as const,
+        message: 'Login verification code sent',
+        email: user.email,
+      };
+    }
+
     await this.databaseService.otpChallenge.updateMany({
       where: {
         merchantId: user.id,
@@ -611,6 +683,116 @@ export class AuthService {
   // ============================================================
   // LOGIN — SECOND FACTOR
   // ============================================================
+
+  /**
+   * Completes the emailed-OTP second factor by validating the code against the
+   * most recent unconsumed login challenge. The check fails closed on expired,
+   * consumed, or exhausted challenges before a JWT is issued.
+   */
+  async verifyLogin(
+    dto: VerifyLoginDto,
+    context: LoginAlertContext = {},
+  ) {
+    const { email, code } = dto;
+
+    const merchant = await this.databaseService.merchant.findUnique({
+      where: { email },
+    });
+
+    if (!merchant || !merchant.emailVerifiedAt) {
+      throw new UnauthorizedException(
+        'Invalid or expired login verification code',
+      );
+    }
+
+    const twoFactor = await this.databaseService.merchantTwoFactor.findUnique({
+      where: { merchantId: merchant.id },
+      select: { enabled: true },
+    });
+    if (twoFactor?.enabled) {
+      await this.databaseService.otpChallenge.updateMany({
+        where: {
+          merchantId: merchant.id,
+          purpose: 'LOGIN',
+          consumedAt: null,
+        },
+        data: { consumedAt: new Date() },
+      });
+      throw new UnauthorizedException(
+        'Invalid or expired login verification code',
+      );
+    }
+
+    const challenge = await this.databaseService.otpChallenge.findFirst({
+      where: {
+        merchantId: merchant.id,
+        purpose: 'LOGIN',
+        consumedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (
+      !challenge ||
+      challenge.expiresAt.getTime() <= Date.now() ||
+      challenge.attempts >= 5
+    ) {
+      throw new UnauthorizedException(
+        'Invalid or expired login verification code',
+      );
+    }
+
+    const submittedHash = this.hashOtp(merchant.id, code);
+
+    const matches = timingSafeEqual(
+      Buffer.from(submittedHash, 'hex'),
+      Buffer.from(challenge.codeHash, 'hex'),
+    );
+
+    if (!matches) {
+      await this.databaseService.otpChallenge.updateMany({
+        where: {
+          id: challenge.id,
+          consumedAt: null,
+          attempts: { lt: 5 },
+          expiresAt: { gt: new Date() },
+        },
+        data: { attempts: { increment: 1 } },
+      });
+
+      throw new UnauthorizedException(
+        'Invalid or expired login verification code',
+      );
+    }
+
+    const consumed = await this.databaseService.otpChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        codeHash: submittedHash,
+        consumedAt: null,
+        attempts: { lt: 5 },
+        expiresAt: { gt: new Date() },
+      },
+      data: { consumedAt: new Date() },
+    });
+
+    if (consumed.count !== 1) {
+      throw new UnauthorizedException(
+        'Invalid or expired login verification code',
+      );
+    }
+
+    const payload = {
+      sub: merchant.id,
+      email: merchant.email,
+      jti: randomUUID(),
+    };
+
+    const accessToken = await this.jwtService.signAsync(payload);
+    void this.sendLoginAlert(merchant, context);
+
+    return { accessToken };
+  }
 
   async verifyTotpLogin(dto: TotpLoginDto, context: LoginAlertContext = {}) {
     const challenge = await this.databaseService.totpLoginChallenge.findUnique({

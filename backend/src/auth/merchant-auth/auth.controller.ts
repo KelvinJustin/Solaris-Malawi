@@ -24,6 +24,7 @@ import { CurrentUser } from './current-user.decorator.js';
 // each endpoint's request body. class-validator runs on these automatically.
 import { RegisterAuthDto } from './dto/register-auth.dto.js';
 import { LoginAuthDto } from './dto/login-auth.dto.js';
+import { VerifyLoginDto } from './dto/verify-login.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { PasskeyAuthenticationVerifyDto } from './dto/passkey-authentication-verify.dto.js';
@@ -132,6 +133,25 @@ export class AuthController {
     }
 
     return result;
+  }
+
+  // POST /auth/verify-login — step 2 for merchants without TOTP or a passkey:
+  // check the emailed OTP, then issue the session.
+  @Post('verify-login')
+  async verifyLogin(
+    @Body() dto: VerifyLoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.verifyLogin(dto, {
+      userAgent: request.get('user-agent'),
+    });
+    response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
+    return {
+      message: 'Login successful',
+      redirectTo: MERCHANT_HOME,
+      accessToken: result.accessToken,
+    };
   }
 
   @Post('verify-totp-login')
