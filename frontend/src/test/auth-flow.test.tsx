@@ -34,8 +34,12 @@ function fakePasswordLogin() {
   routes["POST /v1/auth/login"] = (body) => {
     expect(body).toEqual({ email: "merchant@example.com", password: "secret123" });
     loggedIn = true;
-    // The real backend also sets the access_token cookie; the fake /auth/me above models the result.
-    return { status: 201, json: { method: "SESSION", redirectTo: "/home" } };
+    // The real backend sets the access_token cookie AND returns the JWT for
+    // the Bearer header; the fake /auth/me above models the result.
+    return {
+      status: 201,
+      json: { method: "SESSION", accessToken: "session-token-1", redirectTo: "/home" },
+    };
   };
 }
 
@@ -155,7 +159,7 @@ describe("login", () => {
       routes["POST /v1/auth/verify-totp-login"] = (body) => {
         expect(body).toEqual({ challengeToken: "a".repeat(43), code: "123456" });
         loggedIn = true;
-        return { status: 200, json: { message: "Login successful" } };
+        return { status: 200, json: { message: "Login successful", accessToken: "totp-token" } };
       };
 
       renderApp("/login");
@@ -189,13 +193,16 @@ describe("login", () => {
     });
   });
 
-  it("never stores a token in web storage", async () => {
+  it("stores the session token and sends it as a Bearer header", async () => {
     fakePasswordLogin();
     renderApp("/login");
     await submitCredentials();
     await screen.findByRole("heading", { name: "Overview" });
-    expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem("solaris.session_token")).toBe("session-token-1");
+    const lastMe = calls.filter((c) => c.key === ME).at(-1)!;
+    expect(lastMe.init?.headers).toMatchObject({
+      Authorization: "Bearer session-token-1",
+    });
   });
 
   it("shows a friendly message for wrong credentials (401)", async () => {
@@ -265,7 +272,7 @@ describe("passkey login", () => {
       loggedIn = true;
       return {
         status: 200,
-        json: { message: "Login successful", redirectTo: "/home" },
+        json: { message: "Login successful", redirectTo: "/home", accessToken: "passkey-token" },
       };
     };
 
@@ -352,7 +359,7 @@ describe("verify email", () => {
       loggedIn = true;
       return {
         status: 201,
-        json: { method: "SESSION", redirectTo: "/home" },
+        json: { method: "SESSION", accessToken: "session-token-2", redirectTo: "/home" },
       };
     };
     routes["POST /v1/auth/resend-verification"] = (body) => {
@@ -410,13 +417,14 @@ describe("verify email", () => {
     routes[ME] = () => (loggedIn ? { status: 200, json: me } : unauth());
     routes["POST /v1/auth/verify-email"] = (body) => {
       expect(body).toEqual({ token: magicToken });
-      loggedIn = true; // the real server sets the HTTP-only cookie here
+      loggedIn = true; // the real server sets the cookie and returns the JWT
       return {
         status: 201,
         json: {
           message: "Email verified successfully",
           email: "merchant@example.com",
           redirectTo: "/home",
+          accessToken: "registration-token",
         },
       };
     };
@@ -431,8 +439,10 @@ describe("verify email", () => {
     ]);
     expect(calls[1]!.init?.credentials).toBe("include");
     expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ token: magicToken });
-    expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
+    const lastMe = calls.filter((c) => c.key === ME).at(-1)!;
+    expect(lastMe.init?.headers).toMatchObject({
+      Authorization: "Bearer registration-token",
+    });
   });
 
   it("returns to login with a success note if the registration session can't be confirmed", async () => {
@@ -468,6 +478,7 @@ describe("verify email", () => {
           message: "Email verified successfully",
           email: "merchant@example.com",
           redirectTo: "/home",
+          accessToken: "e2e-token",
         },
       };
     };

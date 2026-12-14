@@ -121,7 +121,14 @@ export class AuthController {
 
     if ('accessToken' in result) {
       response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
-      return { method: 'SESSION', redirectTo: MERCHANT_HOME };
+      // The cookie alone is unreliable when the frontend and API live on
+      // different sites (third-party cookie blocking), so the token is also
+      // returned for the client to send as an Authorization: Bearer header.
+      return {
+        method: 'SESSION',
+        accessToken: result.accessToken,
+        redirectTo: MERCHANT_HOME,
+      };
     }
 
     return result;
@@ -138,7 +145,11 @@ export class AuthController {
       userAgent: request.get('user-agent'),
     });
     response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
-    return { message: 'Login successful', redirectTo: MERCHANT_HOME };
+    return {
+      message: 'Login successful',
+      redirectTo: MERCHANT_HOME,
+      accessToken: result.accessToken,
+    };
   }
 
   @Get('2fa/totp/status')
@@ -221,7 +232,7 @@ export class AuthController {
   }
 
   // POST /auth/passkeys/authentication/verify — verify the assertion and issue
-  // the same HTTP-only session cookie used by password + email OTP login.
+  // the same session (cookie + bearer token) used by password login.
   @Post('passkeys/authentication/verify')
   @HttpCode(HttpStatus.OK)
   async verifyPasskeyAuthentication(
@@ -233,7 +244,11 @@ export class AuthController {
       userAgent: request.get('user-agent'),
     });
     response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
-    return { message: 'Login successful', redirectTo: MERCHANT_HOME };
+    return {
+      message: 'Login successful',
+      redirectTo: MERCHANT_HOME,
+      accessToken: result.accessToken,
+    };
   }
 
   // GET /auth/passkeys — list credentials for the signed-in merchant.
@@ -292,11 +307,13 @@ export class AuthController {
     if (result.accessToken) {
       response.cookie(COOKIE_NAME, result.accessToken, setCookieOptions());
     }
-    // The token itself is never returned in the body.
     return {
       message: result.message,
       email: result.email,
       redirectTo: result.continueToLogin ? '/login' : MERCHANT_HOME,
+      // Returned alongside the cookie for the same third-party-cookie reason
+      // as the login endpoints; absent when verification doesn't start a session.
+      ...(result.accessToken ? { accessToken: result.accessToken } : {}),
     };
   }
 

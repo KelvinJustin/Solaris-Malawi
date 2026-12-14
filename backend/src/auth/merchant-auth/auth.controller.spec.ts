@@ -326,7 +326,7 @@ describe('AuthController email verification', () => {
     await app?.close();
   });
 
-  it('starts the registration session without returning the JWT', async () => {
+  it('starts the registration session and returns the JWT for Bearer auth', async () => {
     authService.verifyEmail.mockResolvedValue({
       message: 'Email verified successfully',
       email: 'merchant@example.com',
@@ -344,6 +344,7 @@ describe('AuthController email verification', () => {
       message: 'Email verified successfully',
       email: 'merchant@example.com',
       redirectTo: '/home',
+      accessToken: 'signed.jwt.token',
     });
     const cookies = response.headers['set-cookie'] as unknown as string[];
     expect(cookies).toHaveLength(1);
@@ -435,7 +436,7 @@ describe('AuthController passkey login', () => {
     await app?.close();
   });
 
-  it('sets the session cookie without returning the JWT', async () => {
+  it('sets the session cookie and returns the JWT for Bearer auth', async () => {
     authService.verifyPasskeyAuthentication.mockResolvedValue({
       accessToken: 'signed.passkey.jwt',
     });
@@ -463,6 +464,7 @@ describe('AuthController passkey login', () => {
     expect(response.body).toEqual({
       message: 'Login successful',
       redirectTo: '/home',
+      accessToken: 'signed.passkey.jwt',
     });
     const cookies = response.headers['set-cookie'] as unknown as string[];
     expect(cookies[0]).toContain('access_token=signed.passkey.jwt');
@@ -512,6 +514,7 @@ describe('AuthController TOTP login', () => {
     expect(response.body).toEqual({
       message: 'Login successful',
       redirectTo: '/home',
+      accessToken: 'signed.totp.jwt',
     });
     const cookies = response.headers['set-cookie'] as unknown as string[];
     expect(cookies[0]).toContain('access_token=signed.totp.jwt');
@@ -558,6 +561,7 @@ describe('AuthController password login', () => {
 
     expect(response.body).toEqual({
       method: 'SESSION',
+      accessToken: 'signed.password.jwt',
       redirectTo: '/home',
     });
     const cookies = response.headers['set-cookie'] as unknown as string[];

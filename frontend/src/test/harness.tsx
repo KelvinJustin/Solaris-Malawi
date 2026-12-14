@@ -64,6 +64,8 @@ export function profileFixture(overrides: Partial<MerchantProfile> = {}): Mercha
 export function installFakeApi() {
   beforeEach(() => {
     calls.length = 0;
+    localStorage.clear();
+    sessionStorage.clear();
     for (const k of Object.keys(routes)) delete routes[k];
     // Signed-in screens load the profile; tests that care override this.
     routes[PROFILE] = () => ({ status: 200, json: profileFixture() });

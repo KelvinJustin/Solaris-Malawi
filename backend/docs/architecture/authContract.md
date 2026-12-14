@@ -38,7 +38,7 @@ TOTP, or passkey sign-in; alert delivery does not block sign-in.
 
 > All paths in this document are relative to `/v1` (e.g. `POST /auth/login` is `POST /v1/auth/login`).
 
-The JWT strategy accepts tokens from two sources: the `access_token` cookie, or an `Authorization: Bearer <token>` header. Browser clients should rely on the cookie.
+The JWT strategy accepts tokens from two sources: the `access_token` cookie, or an `Authorization: Bearer <token>` header. Every session-issuing endpoint sets the cookie AND returns the JWT in the response body; the browser client stores it and sends it as a Bearer header because the cookie is third-party (and therefore unreliable) when the frontend and API are on different sites.
 
 ### Merchant API credentials are separate
 
@@ -182,7 +182,7 @@ Consumes the single-use token from the email link and verifies mailbox ownership
   "redirectTo": "/home"
 }
 ```
-For registration links, the response also sets the HTTP-only `access_token` cookie; the JWT is never in the body. The frontend calls `GET /auth/me` and opens the dashboard. For any resent link, no cookie is set and `redirectTo` is `/login`; the response includes the email for prefilling the login form.
+For registration links, the response sets the HTTP-only `access_token` cookie and includes `accessToken` in the body. The frontend calls `GET /auth/me` and opens the dashboard. For any resent link, no cookie is set and `redirectTo` is `/login`; the response includes the email for prefilling the login form.
 
 Tokens are random, stored only as SHA-256 digests, expire after 10 minutes, and are single-use. The API answers `401` for invalid, expired, consumed, or already-verified tokens.
 
@@ -227,6 +227,7 @@ challenge for `POST /auth/verify-totp-login` instead.
 ```json
 {
   "method": "SESSION",
+  "accessToken": "<jwt>",
   "redirectTo": "/home"
 }
 ```
@@ -247,7 +248,7 @@ When TOTP is enabled, no cookie is set. The response is:
 | `400 Bad Request` | Validation failed |
 | `401 Unauthorized` | Invalid credentials, or email not yet verified |
 
-The JWT is delivered only in the HTTP-only cookie, never in the body.
+The JWT is delivered in the HTTP-only cookie and also returned as `accessToken` in the body for Bearer-header authentication (required when third-party cookies are unavailable).
 
 **Frontend behavior:**
 1. Submit credentials with `credentials: 'include'`.

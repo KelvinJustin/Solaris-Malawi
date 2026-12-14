@@ -8,6 +8,30 @@ const API_ORIGIN = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").rep
 const API_VERSION = "v1";
 export const API_URL = /\/v\d+$/.test(API_ORIGIN) ? API_ORIGIN : `${API_ORIGIN}/${API_VERSION}`;
 
+// The session JWT is kept in web storage and sent as a Bearer token. The
+// httpOnly access_token cookie still works as a fallback, but it is a
+// third-party cookie when the frontend and API are on different sites
+// (e.g. two onrender.com subdomains), and browsers may refuse to store or
+// send it — which is exactly what broke login on the deployment.
+const SESSION_TOKEN_KEY = "solaris.session_token";
+
+export function setSessionToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+    else localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    // Storage can be unavailable (private mode); the cookie fallback still applies.
+  }
+}
+
+function storedSessionToken(): string | null {
+  try {
+    return localStorage.getItem(SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** The server answered with a non-2xx status. */
 export class ApiError extends Error {
   readonly status: number;
@@ -40,12 +64,15 @@ export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<T> {
+  const token = storedSessionToken();
+
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: init.method ?? "GET",
       credentials: "include",
       headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
       },
@@ -56,6 +83,11 @@ export async function api<T>(
   }
 
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, extractMessage(body, "Something went wrong. Please try again."));
+  if (!res.ok) {
+    // A 401 means the stored token (or cookie session) was rejected; drop it so
+    // the app falls back to the login screen instead of looping on a dead token.
+    if (res.status === 401) setSessionToken(null);
+    throw new ApiError(res.status, extractMessage(body, "Something went wrong. Please try again."));
+  }
   return body as T;
 }

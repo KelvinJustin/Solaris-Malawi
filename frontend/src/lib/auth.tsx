@@ -5,7 +5,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import { api, ApiError } from "./api";
+import { api, ApiError, setSessionToken } from "./api";
 
 export type Merchant = { userId: string; name: string; email: string };
 
@@ -21,7 +21,7 @@ export type MerchantPasskey = {
 };
 
 export type LoginChallenge =
-  | { method: "SESSION"; redirectTo?: string }
+  | { method: "SESSION"; accessToken: string; redirectTo?: string }
   | { method: "TOTP"; challengeToken: string };
 
 export type TotpStatus = {
@@ -126,7 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (challenge.method === "SESSION") {
-      // The server set the HTTP-only access_token cookie; load the identity it represents.
+      // The server set the HTTP-only cookie AND returned the JWT; keep the
+      // token so requests authenticate even where third-party cookies are
+      // blocked, then load the identity it represents.
+      setSessionToken(challenge.accessToken);
       try {
         setMerchant(await api<Merchant>("/auth/me"));
       } catch (error) {
@@ -140,10 +143,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyTotpLogin = useCallback(
     async (challengeToken: string, code: string) => {
-      await api("/auth/verify-totp-login", {
+      const result = await api<{ accessToken: string }>("/auth/verify-totp-login", {
         method: "POST",
         body: { challengeToken, code },
       });
+      setSessionToken(result.accessToken);
       setMerchant(await api<Merchant>("/auth/me"));
       setStatus("authenticated");
     },
@@ -156,10 +160,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       { method: "POST" },
     );
     const response = await startAuthentication({ optionsJSON: options });
-    await api("/auth/passkeys/authentication/verify", {
-      method: "POST",
-      body: { response },
-    });
+    const result = await api<{ accessToken: string }>(
+      "/auth/passkeys/authentication/verify",
+      {
+        method: "POST",
+        body: { response },
+      },
+    );
+    setSessionToken(result.accessToken);
     setMerchant(await api<Merchant>("/auth/me"));
     setStatus("authenticated");
   }, []);
@@ -195,15 +203,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const verifyEmail = useCallback(async (token: string) => {
-    const result = await api<{ email: string; redirectTo: string }>("/auth/verify-email", {
-      method: "POST",
-      body: { token },
-    });
+    const result = await api<{ email: string; redirectTo: string; accessToken?: string }>(
+      "/auth/verify-email",
+      {
+        method: "POST",
+        body: { token },
+      },
+    );
     if (result.redirectTo === "/login") {
       return { signedIn: false, email: result.email };
     }
 
-    // Registration verification starts a session; ask the server who we are.
+    // Registration verification starts a session; keep the bearer token (when
+    // the server returned one) and ask who we are.
+    if (result.accessToken) setSessionToken(result.accessToken);
     try {
       setMerchant(await api<Merchant>("/auth/me"));
       setStatus("authenticated");
@@ -228,11 +241,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Only reset local state once the server confirms: the backend is what revokes the token and
     // clears the cookie, so a failed request means the session may still be valid. Errors propagate.
     await api("/auth/logout", { method: "POST" });
+    setSessionToken(null);
     setMerchant(null);
     setStatus("unauthenticated");
   }, []);
 
   const expireSession = useCallback(() => {
+    setSessionToken(null);
     setMerchant(null);
     setStatus("unauthenticated");
   }, []);
