@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="Open menu"
           aria-expanded={menuOpen}
           aria-controls="app-sidebar"
-          className="flex size-11 items-center justify-center rounded-full hover:bg-muted"
+          className="flex size-11 items-center justify-center rounded-button hover:bg-muted"
         >
           <MenuIcon />
         </button>
@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               openButton.current?.focus();
             }}
             aria-label="Close menu"
-            className="flex size-10 items-center justify-center rounded-full hover:bg-muted lg:hidden"
+            className="flex size-10 items-center justify-center rounded-button hover:bg-muted lg:hidden"
           >
             <CloseIcon />
           </button>

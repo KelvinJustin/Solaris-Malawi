@@ -224,7 +224,7 @@ function Login() {
           />
           <button
             type="submit"
-            className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+            className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
             disabled={submitting}
           >
             {submitting ? "Checking…" : "Verify and log in"}
@@ -284,7 +284,7 @@ function Login() {
           />
           <button
             type="submit"
-            className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+            className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
             disabled={submitting}
           >
             {submitting ? "Checking…" : "Verify and log in"}
@@ -333,7 +333,7 @@ function Login() {
         <Auth9Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" required />
         <button
           type="submit"
-          className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+          className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
           disabled={submitting}
         >
           {submitting ? "Logging in…" : "Log in"}

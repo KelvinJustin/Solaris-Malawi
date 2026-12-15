@@ -57,7 +57,7 @@ export default function Announcement5({
           type="button"
           aria-label="Dismiss announcement"
           onClick={() => setVisible(false)}
-          className="absolute right-2 rounded-lg text-zinc-700 hover:bg-transparent hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-transparent dark:hover:text-white"
+          className="absolute right-2 text-zinc-700 hover:bg-transparent hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-transparent dark:hover:text-white"
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </Button>

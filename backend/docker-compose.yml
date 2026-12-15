@@ -17,8 +17,6 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - .:/app
-      - /app/node_modules
       - ./logs:/app/logs
 
   redis:

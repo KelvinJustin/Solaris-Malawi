@@ -52,13 +52,13 @@ export function Footer1({
                 <Input
                   type="email"
                   placeholder={newsletterPlaceholder}
-                  className="w-full rounded-md border border-background/20 bg-background/10 py-6 pl-4 pr-32 text-background shadow-none outline-none placeholder:text-background/50 focus-visible:border-background/50 focus-visible:ring-1 focus-visible:ring-background"
+                  className="w-full rounded-md border border-background/20 bg-background/10 py-6 pl-4 pr-32 text-background shadow-none outline-none placeholder:text-background/50 focus-visible:border-[#e8560a] focus-visible:ring-1 focus-visible:ring-[#e8560a]"
                 />
                 <Button
                   type="submit"
                   variant="outline"
                   size="sm"
-                  className="absolute right-1.5"
+                  className="absolute right-1.5 bg-white text-neutral-950 hover:bg-[#e8560a] hover:text-neutral-950 focus-visible:ring-[#e8560a]"
                 >
                   {newsletterButtonText}
                 </Button>

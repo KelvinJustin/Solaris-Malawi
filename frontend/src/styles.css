@@ -30,6 +30,7 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+  --radius-button: var(--button-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -69,6 +70,8 @@
 
 :root {
   --radius: 1rem;
+  /* Buttons use a tight 5px radius, matching the hero's Get Started / Read Documentation buttons. */
+  --button-radius: 5px;
   --background: oklch(0.975 0.014 85);
   --foreground: oklch(0.2 0 0);
   --card: oklch(1 0 0);
@@ -189,7 +192,7 @@
   height: 3.25rem;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius);
+  border-radius: var(--button-radius);
   background: var(--color-primary);
   color: var(--color-primary-foreground);
   font-weight: 600;
@@ -204,7 +207,7 @@
   align-items: center;
   justify-content: center;
   padding: 0 1.5rem;
-  border-radius: var(--radius);
+  border-radius: var(--button-radius);
   background: var(--color-secondary);
   color: var(--color-secondary-foreground);
   border: 1px solid var(--color-border);
@@ -220,7 +223,7 @@
   align-items: center;
   justify-content: center;
   padding: 0 1.5rem;
-  border-radius: var(--radius);
+  border-radius: var(--button-radius);
   background: var(--color-primary);
   color: var(--color-primary-foreground);
   font-weight: 600;

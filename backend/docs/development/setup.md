@@ -42,13 +42,13 @@ docker compose version
 
 ```bash
 git clone https://github.com/KelvinJustin/Solaris-Malawi.git
-cd Solaris-Malawi
+cd Solaris-Malawi/backend
 npm install
 ```
 
 ## 4. Environment configuration
 
-Create a local `.env` file from the repo example:
+From the `backend/` directory, create a local `.env` file from the example file:
 
 ```bash
 cp .env.example .env
@@ -147,7 +147,7 @@ The server runs on the configured port, usually `http://localhost:3000`.
 
 ## 7. Run with Docker Compose
 
-This repo includes a Docker Compose setup for Redis and the API:
+This repo includes a Docker Compose setup for Redis and the API. Run it from `backend/`, where `docker-compose.yml` lives:
 
 ```bash
 docker compose up --build
@@ -174,6 +174,7 @@ docker compose down -v
 
 ```bash
 git pull
+cd backend
 npm install
 cp .env.example .env
 npx prisma generate

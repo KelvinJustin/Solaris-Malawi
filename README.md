@@ -89,7 +89,7 @@ Eligibility requires a successful payment, matching successful attempt/provider 
 ### Backend
 - **Framework:** NestJS 12 on Node.js 24+ (TypeScript 6)
 - **Database & ORM:** PostgreSQL with Prisma 7
-- **Replay Protection:** Redis 6 for legacy HMAC merchant API nonce reservation
+- **Replay Protection:** Redis 8 (`redis:8-alpine` in `backend/docker-compose.yml`) for legacy HMAC merchant API nonce reservation
 - **Storage:** Cloudflare R2 (S3-compatible API) for secure KYC document uploads
 - **Email:** Nodemailer (Mailpit for local dev, SMTP/Brevo for production)
 - **Security & Protection:** Arcjet rate limiting & bot detection, bcrypt password hashing, HMAC OTP storage
@@ -148,6 +148,7 @@ npm run seed:profiles    # Seeds sample merchant profiles
 
 Start Redis (if running locally via Docker):
 ```bash
+cd backend
 docker compose up -d redis
 ```
 
@@ -184,6 +185,8 @@ The root [`docker-compose.yml`](./docker-compose.yml) orchestrates both the back
    - **Backend API:** `http://localhost:3000/v1/test`
    - **Frontend UI:** `http://localhost:5173`
 
+   The root Compose file does not start Redis or PostgreSQL. Redis is needed only for the legacy HMAC merchant API path; start it with `cd backend` and `docker compose up -d redis`, or point `REDIS_HOST` in `backend/.env` at a reachable instance.
+
 ---
 
 ## Environment Configuration
@@ -206,6 +209,14 @@ The root [`docker-compose.yml`](./docker-compose.yml) orchestrates both the back
 | `SMTP_SERVER` / `SMTP_PORT` | Mail server configuration | `127.0.0.1` / `1025` (Mailpit) |
 | `SMTP_FROM` | Sender display address | `"Solaris Malawi <no-reply@solaris.local>"` |
 | `ARCJET_KEY` / `ARCJET_ENV` | Arcjet rate limiting & security | `development` |
+| `DATABASE_URL` | PostgreSQL connection string used by Prisma; the app does not start without it | Your PostgreSQL instance |
+| `TOTP_ENCRYPTION_KEY` | 32-byte Base64 key that encrypts merchant authenticator (TOTP) secrets; keep it stable across instances | Generated base64 string |
+| `PUBLIC_API_BASE_URL` | Public HTTPS origin that providers call back; localhost cannot receive NOWPayments IPNs or OneKhusa webhooks | Public HTTPS URL |
+| `LOG_LEVEL` / `LOG_DIR` | Pino log level and log directory | `info` / `logs` |
+| `SMTP_USER` / `SMTP_API_KEY` / `BREVO_API_KEY` | Optional SMTP credentials and Brevo HTTPS fallback key | Empty for local Mailpit |
+| `R2_ENDPOINT` / `R2_REGION` / `R2_FORCE_PATH_STYLE` | S3-compatible storage endpoint: MinIO locally, Cloudflare R2 in production | `http://localhost:9000` / `us-east-1` / `true` |
+| `NOWPAYMENTS_BASE_URL` / `NOWPAYMENTS_FEE_BPS` | NOWPayments API origin and crypto fee in basis points | Sandbox URL / `0` |
+| `ONEKHUSA_*` | OneKhusa base URL, credentials, connector IDs and per-event webhook secrets | See [OneKhusa integration](./backend/docs/architecture/onekhusaIntegration.md) |
 | `R2_ACCOUNT_ID` / `R2_BUCKET_NAME` | Cloudflare R2 storage credentials | KYC document bucket |
 | `CHECKOUT_TOKEN_ENCRYPTION_KEY` | 32-byte base64 key for encrypting checkout tokens | Generated base64 string |
 | `FRONTEND_URL` | Frontend origin for CORS and hosted checkout links | `http://localhost:5173` |

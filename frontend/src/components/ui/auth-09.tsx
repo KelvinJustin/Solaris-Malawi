@@ -39,7 +39,7 @@ export function Auth9Field({
       </label>
       <input
         id={fieldId}
-        className={`w-full rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 ${className ?? ""}`}
+        className={`w-full rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-[#e8560a] focus:outline-none focus:ring-1 focus:ring-[#e8560a] ${className ?? ""}`}
         {...props}
       />
     </motion.div>
@@ -64,7 +64,7 @@ export default function Auth9({
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-white font-sans text-neutral-950 antialiased selection:bg-blue-500/30 selection:text-neutral-900 lg:flex-row">
+    <div className="flex min-h-screen w-full flex-col bg-white font-sans text-neutral-950 antialiased selection:bg-[#e8560a]/30 selection:text-neutral-900 lg:flex-row">
       <div className="relative flex min-h-[40vh] w-full flex-col justify-between overflow-hidden p-8 md:p-12 lg:min-h-screen lg:w-1/2">
         <img
           src={visual}
@@ -114,7 +114,7 @@ export default function Auth9({
                 onClick={passkeyAction}
                 disabled={passkeyPending}
                 aria-busy={passkeyPending}
-                className="flex w-full items-center justify-center gap-3 rounded-lg border border-neutral-200 bg-white py-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 active:bg-neutral-100 disabled:cursor-wait"
+                className="flex w-full items-center justify-center gap-3 rounded-button border border-neutral-200 bg-white py-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 active:bg-neutral-100 disabled:cursor-wait"
               >
                 <LockKeyhole aria-hidden="true" size={18} />
                 {passkeyPending ? "Checking passkey…" : "Use a passkey"}

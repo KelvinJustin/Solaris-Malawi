@@ -11,26 +11,27 @@ export default function CTA1() {
       />
       <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center gap-8 px-6 py-12 text-center sm:px-16 lg:py-24">
         <div>
-          <SectionLabel>Get started</SectionLabel>
+          <SectionLabel>Ready to get started?</SectionLabel>
         </div>
         <div className="flex flex-col gap-2">
           <h2 className="max-w-xl text-3xl tracking-tighter md:text-5xl">
-            Try our platform today!
+            Payments, without the complexity.
           </h2>
           <p className="max-w-xl text-lg leading-relaxed tracking-tight text-muted-foreground">
-            Managing a small business today is already tough. Avoid further
-            complications by ditching outdated, tedious trade methods. Our
-            goal is to streamline SMB trade, making it easier and faster than
-            ever.
+            Connect your business to a unified payment infrastructure.
+            Integrate once, access multiple payment channels, and manage your
+            transactions through one reliable gateway.
           </p>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row">
-          <Button className="gap-4" variant="outline" type="button">
-            Jump on a call <PhoneCall aria-hidden="true" className="h-4 w-4" />
-          </Button>
-          <Button asChild className="gap-4">
+          <Button asChild className="gap-4 hover:bg-[#e8560a] hover:text-neutral-950 focus-visible:ring-[#e8560a]">
             <a href="/register">
-              Sign up here <MoveRight aria-hidden="true" className="h-4 w-4" />
+              Get started <MoveRight aria-hidden="true" className="h-4 w-4" />
+            </a>
+          </Button>
+          <Button asChild variant="outline" className="gap-4 hover:bg-[#e8560a] hover:text-neutral-950 focus-visible:ring-[#e8560a]">
+            <a href="/contact">
+              Talk to our team <PhoneCall aria-hidden="true" className="h-4 w-4" />
             </a>
           </Button>
         </div>

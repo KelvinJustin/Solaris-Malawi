@@ -6,14 +6,17 @@ export function FullScreenMessage({
   title,
   children,
   loading = false,
+  illustration,
 }: {
   title: string;
   children?: ReactNode;
   loading?: boolean;
+  illustration?: ReactNode;
 }) {
   return (
     <main className="flex min-h-screen items-center justify-center px-5">
       <div className="max-w-sm text-center">
+        {!loading && illustration}
         {loading ? (
           <div className="full-screen-message__loading" role="status" aria-live="polite">
             <div className="loadingspinner" aria-hidden="true">

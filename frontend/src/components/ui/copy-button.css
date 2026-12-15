@@ -6,7 +6,7 @@
   --uiverse-button-hover-bg: #464646;
   --uiverse-button-text-color: #cccccc;
   --uiverse-button-hover-text-color: #8bb9fe;
-  --uiverse-button-radius: 10px;
+  --uiverse-button-radius: var(--button-radius);
   --uiverse-button-diameter: 36px;
   --uiverse-button-outline-width: 1px;
   --uiverse-button-outline-color: rgb(141 141 141);

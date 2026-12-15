@@ -25,12 +25,14 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # Baked into the static bundle at build time; the browser calls this origin.
+      args:
+        VITE_API_URL: http://localhost:3000
     depends_on:
       backend:
         condition: service_healthy
     environment:
-      VITE_API_URL: http://localhost:3000
-      HOST: 0.0.0.0
+      # nginx listens on this port inside the container (see frontend/nginx/default.conf).
       PORT: 5173
     ports:
       - "5173:5173"

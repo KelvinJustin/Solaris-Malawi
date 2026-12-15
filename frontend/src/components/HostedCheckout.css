@@ -96,9 +96,12 @@
   text-transform: uppercase;
 }
 
-.hosted-checkout .field,
-.hosted-checkout .btn-primary {
+.hosted-checkout .field {
   border-radius: 4px;
+}
+
+.hosted-checkout .btn-primary {
+  border-radius: var(--button-radius);
 }
 
 .hosted-checkout__summary {
@@ -455,7 +458,7 @@
 .hosted-checkout__copy {
   justify-self: start;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--button-radius);
   padding: 0.55rem 0.85rem;
   background: var(--color-card);
   color: var(--color-foreground);

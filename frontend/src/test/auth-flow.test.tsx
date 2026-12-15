@@ -104,17 +104,23 @@ describe("session restore", () => {
     expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   });
 
-  it("treats a network failure as unknown, not as logged out", async () => {
+  it("shows the offline TV and retries a network failure without treating it as logged out", async () => {
     routes[ME] = () => "network-error";
     renderApp("/login");
-    expect(await screen.findByText("Can't reach SmartPay")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Can't reach our systems" })).toBeInTheDocument();
+    expect(document.querySelector('.server-offline[aria-hidden="true"] .screen')).toBeInTheDocument();
+    expect(screen.queryByText(/check your network/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Please try again in a moment.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Welcome" })).not.toBeInTheDocument();
+    routes[ME] = unauth;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
   });
 
   it("treats a 500 from /auth/me as unknown, not as logged out", async () => {
     routes[ME] = () => ({ status: 500, json: { message: "Internal server error" } });
     renderApp("/login");
-    expect(await screen.findByText("Can't reach SmartPay")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Can't reach our systems" })).toBeInTheDocument();
   });
 });
 
@@ -148,7 +154,7 @@ describe("public landing page", () => {
       "href",
       "/register",
     );
-    expect(screen.queryByText("Can't reach SmartPay")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Can't reach our systems" })).not.toBeInTheDocument();
   });
 
   it("routes the hero sign-in destination to the existing login screen", async () => {

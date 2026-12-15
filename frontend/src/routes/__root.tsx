@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { FullScreenMessage } from "@/components/FullScreenMessage";
+import { ServerOfflineIllustration } from "@/components/ServerOfflineIllustration";
 import { NotFoundPage } from "@/components/ui/error-4";
 
 export const Route = createRootRoute({
@@ -36,8 +37,8 @@ function SessionGate() {
   // A network/server failure is not proof the session expired, so don't show the login form as if it were.
   if (status === "error" && !isPublicPage) {
     return (
-      <FullScreenMessage title="Can't reach SmartPay">
-        <p>Check your connection and that the server is running, then try again.</p>
+      <FullScreenMessage title="Can't reach our systems" illustration={<ServerOfflineIllustration />}>
+        <p>Please try again in a moment.</p>
         <button type="button" onClick={retry} className="btn-secondary mt-6">
           Try again
         </button>

@@ -59,17 +59,6 @@
   color: var(--brand-pink);
   font-style: italic;
 }
-.hero-70 .hero__accent--future::after {
-  position: absolute;
-  right: 0.02em;
-  bottom: -0.02em;
-  left: 0.04em;
-  height: 0.075em;
-  border-radius: 999px;
-  background: var(--brand-orange);
-  content: "";
-  transform: rotate(-1.5deg);
-}
 .hero-70 .hero__accent--digital {
   color: var(--brand-orange);
 }
