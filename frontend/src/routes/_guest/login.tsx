@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
-import { AuthLayout, Field, FormMessage } from "@/components/AuthLayout";
+import Auth9, { Auth9Field } from "@/components/ui/auth-09";
+import { FormMessage } from "@/components/AuthLayout";
 import { ApiError } from "@/lib/api";
 import { isEmailNotVerified, LoginSessionError, useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
@@ -194,15 +195,24 @@ function Login() {
 
   if (step.kind === "email-code") {
     return (
-      <AuthLayout title="Check your email" subtitle={`We sent a 6-digit login code to ${step.email}.`}>
-        {/* key forces a fresh form: otherwise React reuses the step-1 email <input> node and the
-            code box would come up pre-filled with the email address. */}
-        <form key="email-code-step" className="space-y-4" onSubmit={onSubmitEmailCode}>
+      <Auth9
+        title="Check your email"
+        subtitle={`We sent a 6-digit login code to ${step.email}.`}
+        footer={
+          <button
+            type="button"
+            onClick={onBack}
+            className="font-semibold text-neutral-900 hover:underline"
+          >
+            Use a different account
+          </button>
+        }
+      >
+        <form key="email-code-step" className="flex flex-col gap-4" onSubmit={onSubmitEmailCode}>
           {notice && !error ? <FormMessage kind="success">{notice}</FormMessage> : null}
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-          <Field
+          <Auth9Field
             label="Login code"
-            mode="otp"
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -212,48 +222,53 @@ function Login() {
             required
             autoFocus
           />
-          <div className="flex justify-center">
-            <button type="submit" className="btn-solid disabled:opacity-60" disabled={submitting}>
-              {submitting ? "Checking…" : "Verify and log in"}
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+            disabled={submitting}
+          >
+            {submitting ? "Checking…" : "Verify and log in"}
+          </button>
         </form>
-        <div className="mt-6 flex flex-col items-center gap-2 text-sm text-muted-foreground">
+        <div className="mt-6 flex flex-col items-center gap-2 text-sm text-neutral-600">
           <button
             type="button"
             onClick={onResend}
             disabled={submitting}
-            className="font-semibold text-foreground underline underline-offset-4 disabled:opacity-60"
+            className="font-semibold text-neutral-900 underline underline-offset-4 disabled:cursor-wait"
           >
             Send a new code
           </button>
-          <button type="button" onClick={onBack} className="underline underline-offset-4">
-            Use a different account
-          </button>
         </div>
-      </AuthLayout>
+      </Auth9>
     );
   }
 
   if (step.kind === "totp-code") {
     return (
-      <AuthLayout
+      <Auth9
         title="Verify your identity"
-        subtitle={
-          usingRecoveryCode
-            ? `Enter a recovery code for ${step.email}.`
-            : `Enter the 6-digit code from your authenticator app for ${step.email}.`
+        subtitle={usingRecoveryCode
+          ? `Enter a recovery code for ${step.email}.`
+          : `Enter the 6-digit code from your authenticator app for ${step.email}.`}
+        footer={
+          <button
+            type="button"
+            onClick={onBack}
+            className="font-semibold text-neutral-900 hover:underline"
+          >
+            Use a different account
+          </button>
         }
       >
         <form
           key={usingRecoveryCode ? "recovery-code-step" : "totp-code-step"}
-          className="space-y-4"
+          className="flex flex-col gap-4"
           onSubmit={onSubmitTotpCode}
         >
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-          <Field
+          <Auth9Field
             label={usingRecoveryCode ? "Recovery code" : "Authenticator code"}
-            mode={usingRecoveryCode ? undefined : "otp"}
             name="code"
             inputMode={usingRecoveryCode ? "text" : "numeric"}
             autoComplete={usingRecoveryCode ? "off" : "one-time-code"}
@@ -267,13 +282,15 @@ function Login() {
             required
             autoFocus
           />
-          <div className="flex justify-center">
-            <button type="submit" className="btn-solid disabled:opacity-60" disabled={submitting}>
-              {submitting ? "Checking…" : "Verify and log in"}
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+            disabled={submitting}
+          >
+            {submitting ? "Checking…" : "Verify and log in"}
+          </button>
         </form>
-        <div className="mt-6 flex flex-col items-center gap-2 text-sm text-muted-foreground">
+        <div className="mt-6 flex flex-col items-center gap-2 text-sm text-neutral-600">
           <button
             type="button"
             onClick={() => {
@@ -281,57 +298,47 @@ function Login() {
               setError(null);
             }}
             disabled={submitting}
-            className="font-semibold text-foreground underline underline-offset-4 disabled:opacity-60"
+            className="font-semibold text-neutral-900 underline underline-offset-4 disabled:cursor-wait"
           >
             {usingRecoveryCode ? "Use an authenticator code" : "Use a recovery code"}
           </button>
-          <button type="button" onClick={onBack} className="underline underline-offset-4">
-            Use a different account
-          </button>
         </div>
-      </AuthLayout>
+      </Auth9>
     );
   }
 
   return (
-    <AuthLayout
+    <Auth9
       title="Welcome"
       subtitle={
         supportsPasskeys
           ? "Enter your email and password, or sign in with a passkey."
           : "Enter your email and password to log in."
       }
+      passkeyAction={supportsPasskeys ? onPasskeyLogin : undefined}
+      passkeyPending={submitting}
+      footer={
+        <>
+          New here?{" "}
+          <Link to="/register" className="font-semibold text-neutral-900 hover:underline">
+            Create account
+          </Link>
+        </>
+      }
     >
-      <form key="credentials-step" className="space-y-4" onSubmit={onSubmitCredentials}>
+      <form key="credentials-step" className="flex flex-col gap-4" onSubmit={onSubmitCredentials}>
         {verified && !error ? <FormMessage kind="success">Email verified. Log in to continue.</FormMessage> : null}
         {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-        <Field label="Email" icon="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" defaultValue={emailFromSearch} required />
-        <Field label="Password" icon="password" name="password" type="password" autoComplete="current-password" placeholder="••••••••" required />
-        <button type="submit" className="btn-primary mt-2 disabled:opacity-60" disabled={submitting}>
+        <Auth9Field label="Email" name="email" type="email" autoComplete="email" placeholder="Enter your email" defaultValue={emailFromSearch} required />
+        <Auth9Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" required />
+        <button
+          type="submit"
+          className="mt-2 w-full rounded-lg bg-blue-600 py-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 active:bg-blue-800 disabled:cursor-wait"
+          disabled={submitting}
+        >
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
-      {supportsPasskeys ? (
-        <div className="mt-5">
-          <p className="mb-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Or
-          </p>
-          <button
-            type="button"
-            onClick={onPasskeyLogin}
-            className="btn-solid w-full disabled:opacity-60"
-            disabled={submitting}
-          >
-            {submitting ? "Checking passkey…" : "Use a passkey"}
-          </button>
-        </div>
-      ) : null}
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        New here?{" "}
-        <Link to="/register" className="auth-layout__link">
-          Create account
-        </Link>
-      </p>
-    </AuthLayout>
+    </Auth9>
   );
 }
