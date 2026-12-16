@@ -48,6 +48,8 @@ import { TotpManagementDto } from './dto/totp-management.dto.js';
 import { TotpSetupDto } from './dto/totp-setup.dto.js';
 import { TotpVerifySetupDto } from './dto/totp-verify-setup.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateLoginAlertsDto } from './dto/update-login-alerts.dto.js';
 import { resolvePasswordHashCost } from './password-hash-cost.js';
 import { TotpService } from './totp.service.js';
@@ -55,6 +57,7 @@ import { TotpService } from './totp.service.js';
 // Minimum gap between verification emails for the same account.
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const EMAIL_VERIFICATION_LIFETIME_MS = 10 * 60 * 1000;
+const PASSWORD_RESET_LIFETIME_MS = 15 * 60 * 1000;
 const WEBAUTHN_CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
 const TOTP_LOGIN_CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
 const TOTP_SETUP_LIFETIME_MS = 10 * 60 * 1000;
@@ -305,6 +308,15 @@ export class AuthService {
       this.configService.getOrThrow<string>('FRONTEND_URL'),
     );
     link.searchParams.set('token', token);
+    return link.toString();
+  }
+
+  private createPasswordResetLink(token: string): string {
+    const link = new URL(
+      '/login',
+      this.configService.getOrThrow<string>('FRONTEND_URL'),
+    );
+    link.searchParams.set('resetToken', token);
     return link.toString();
   }
 
@@ -1695,6 +1707,141 @@ export class AuthService {
     }
 
     return generic;
+  }
+
+  // ============================================================
+  // PASSWORD RESET — FORGOT & RESET
+  // ============================================================
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const generic = {
+      message:
+        'If an account exists with this email address, you will receive instructions to reset your password.',
+    };
+
+    const merchant = await this.databaseService.merchant.findUnique({
+      where: { email },
+      select: { id: true, email: true, deletedAt: true },
+    });
+
+    if (!merchant || merchant.deletedAt) {
+      return generic;
+    }
+
+    const latest = await this.databaseService.passwordResetToken.findFirst({
+      where: { merchantId: merchant.id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (
+      latest &&
+      Date.now() - latest.createdAt.getTime() < RESEND_COOLDOWN_MS
+    ) {
+      return generic;
+    }
+
+    const now = new Date();
+    await this.databaseService.passwordResetToken.updateMany({
+      where: { merchantId: merchant.id, usedAt: null },
+      data: { usedAt: now },
+    });
+
+    const token = randomBytes(32).toString('base64url');
+    const resetRecord = await this.databaseService.passwordResetToken.create({
+      data: {
+        merchantId: merchant.id,
+        tokenHash: this.hashVerificationToken(token),
+        expiresAt: new Date(Date.now() + PASSWORD_RESET_LIFETIME_MS),
+      },
+    });
+
+    try {
+      await this.emailService.sendPasswordResetLink(
+        merchant.email,
+        this.createPasswordResetLink(token),
+      );
+    } catch {
+      await this.databaseService.passwordResetToken.update({
+        where: { id: resetRecord.id },
+        data: { usedAt: new Date() },
+      });
+
+      throw new ServiceUnavailableException(
+        'Unable to send the password reset email. Please try again.',
+      );
+    }
+
+    return generic;
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const tokenHash = this.hashVerificationToken(dto.token);
+    const resetRecord =
+      await this.databaseService.passwordResetToken.findUnique({
+        where: { tokenHash },
+      });
+
+    if (
+      !resetRecord ||
+      resetRecord.usedAt ||
+      resetRecord.expiresAt.getTime() <= Date.now()
+    ) {
+      throw new UnauthorizedException('Invalid or expired password reset link.');
+    }
+
+    const merchant = await this.databaseService.merchant.findUnique({
+      where: { id: resetRecord.merchantId },
+      select: { id: true, deletedAt: true },
+    });
+
+    if (!merchant || merchant.deletedAt) {
+      throw new UnauthorizedException('Invalid or expired password reset link.');
+    }
+
+    const now = new Date();
+    const passwordHash = await bcrypt.hash(
+      dto.newPassword,
+      resolvePasswordHashCost(),
+    );
+
+    await this.databaseService.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: {
+          id: resetRecord.id,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+
+      if (consumed.count !== 1) {
+        throw new UnauthorizedException(
+          'Invalid or expired password reset link.',
+        );
+      }
+
+      const updated = await tx.merchant.updateMany({
+        where: { id: merchant.id, deletedAt: null },
+        data: { passwordHash, passwordChangedAt: now },
+      });
+
+      if (updated.count !== 1) {
+        throw new UnauthorizedException(
+          'Invalid or expired password reset link.',
+        );
+      }
+
+      await tx.passwordResetToken.updateMany({
+        where: { merchantId: merchant.id, usedAt: null },
+        data: { usedAt: now },
+      });
+    });
+
+    return {
+      message:
+        'Password reset successfully. You can now log in with your new password.',
+    };
   }
 
   // ============================================================

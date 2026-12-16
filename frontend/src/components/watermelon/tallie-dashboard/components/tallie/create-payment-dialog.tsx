@@ -237,7 +237,7 @@ export function CreatePaymentDialog({
       }}
     >
       <DialogContent
-        className="tallie-dashboard payment-link-dialog"
+        className="tallie-dashboard payment-link-dialog no-scrollbar"
         showCloseButton={!isSubmitting}
         aria-describedby="create-payment-description"
       >

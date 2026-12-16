@@ -76,6 +76,10 @@ type AuthContextValue = {
   verifyEmail: (token: string) => Promise<{ signedIn: boolean; email: string }>;
   /** Emails a fresh verification link (the response is generic to avoid account enumeration). */
   resendVerification: (email: string) => Promise<void>;
+  /** Requests a password reset email link (generic response to avoid account enumeration). */
+  forgotPassword: (email: string) => Promise<void>;
+  /** Completes a password reset using the single-use email token. */
+  resetPassword: (token: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   /**
    * Call when ANY authenticated request answers 401 (token expired or revoked mid-session).
@@ -255,6 +259,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api("/auth/resend-verification", { method: "POST", body: { email } });
   }, []);
 
+  const forgotPassword = useCallback(async (email: string) => {
+    await api("/auth/forgot-password", {
+      method: "POST",
+      body: { email, turnstileToken: takeTurnstileToken() },
+    });
+  }, []);
+
+  const resetPassword = useCallback(
+    async (token: string, newPassword: string) => {
+      await api("/auth/reset-password", {
+        method: "POST",
+        body: { token, newPassword },
+      });
+    },
+    [],
+  );
+
   const logout = useCallback(async () => {
     // Only reset local state once the server confirms: the backend is what revokes the token and
     // clears the cookie, so a failed request means the session may still be valid. Errors propagate.
@@ -390,6 +411,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       verifyEmail,
       resendVerification,
+      forgotPassword,
+      resetPassword,
       logout,
       expireSession,
       retry: () => void restore(),
@@ -415,6 +438,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       verifyEmail,
       resendVerification,
+      forgotPassword,
+      resetPassword,
       logout,
       expireSession,
       restore,

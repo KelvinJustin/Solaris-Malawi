@@ -317,8 +317,6 @@ export function DashboardPage() {
                   data.fiatBalances.find((balance) => balance.currency === "MWK")
                     ?.amountMinorUnits ?? "0",
                 icon: "fiat" as const,
-                detail: "Pending settlement",
-                detailLabel: "balance",
                 valueClassName: "text-2xl",
               },
               {
@@ -334,8 +332,6 @@ export function DashboardPage() {
                         .join(", ")
                     : "—",
                 icon: "crypto" as const,
-                detail: data.cryptoBalances.length > 0 ? "Posted" : "No posted",
-                detailLabel: "ledger balances",
                 valueClassName: "text-base break-words",
               },
               {
@@ -343,8 +339,6 @@ export function DashboardPage() {
                 label: "Total payments",
                 value: countFormatter.format(data.totalPayments),
                 icon: "payments" as const,
-                detail: "All-time",
-                detailLabel: "payments",
                 valueClassName: "text-2xl",
               },
               {
@@ -352,47 +346,35 @@ export function DashboardPage() {
                 label: "Pending payments",
                 value: countFormatter.format(data.pendingPayments),
                 icon: "pending" as const,
-                detail: "Created or in progress",
-                detailLabel: "payments",
                 valueClassName: "text-2xl",
               },
             ] as const;
 
             return (
-              <div className="dashboard-overview-metrics grid gap-y-5 border-t pt-5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="dashboard-overview-metrics grid grid-cols-2 gap-y-5 border-t pt-5 xl:grid-cols-4">
                 {metrics.map((metric) => {
                   const Icon = metricIcons[metric.icon];
                   return (
                     <div
                       key={metric.id}
-                      className="dashboard-overview-metric relative flex min-w-0 flex-col gap-3 sm:px-4 sm:py-1 sm:first:pl-0 xl:border-l xl:first:border-l-0"
+                      className="dashboard-overview-metric relative flex min-w-0 flex-col gap-3 px-3 py-1 odd:pl-0 sm:px-4 xl:border-l xl:px-4 xl:first:border-l-0 xl:first:pl-0"
                     >
                       <div className="flex items-start gap-2">
-                        <Icon className="size-5" />
+                        <Icon className="size-5 shrink-0" />
                         <span className="text-sm font-medium tracking-tight">
                           {metric.label}
                         </span>
                       </div>
-                      <div className="flex flex-col gap-2">
-                        <p
-                          className={cn(
-                            "leading-tight font-medium",
-                            metric.valueClassName,
-                          )}
-                        >
-                          {metric.id === "fiat-balances"
-                            ? formatAmountFromMinorUnits(metric.value, "MWK")
-                            : metric.value}
-                        </p>
-                        <div className="flex items-center gap-1 text-xs">
-                          <span>
-                            <span className="font-medium">{metric.detail}</span>{" "}
-                            <span className="text-muted-foreground">
-                              {metric.detailLabel}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
+                      <p
+                        className={cn(
+                          "leading-tight font-medium",
+                          metric.valueClassName,
+                        )}
+                      >
+                        {metric.id === "fiat-balances"
+                          ? formatAmountFromMinorUnits(metric.value, "MWK")
+                          : metric.value}
+                      </p>
                     </div>
                   );
                 })}
@@ -642,17 +624,16 @@ function OverviewMetricsLoading() {
     <div
       role="status"
       aria-live="polite"
-      className="grid gap-y-5 border-t pt-5 sm:grid-cols-2 xl:grid-cols-4"
+      className="grid grid-cols-2 gap-y-5 border-t pt-5 xl:grid-cols-4"
     >
       <span className="sr-only">Loading overview metrics…</span>
       {Array.from({ length: 4 }, (_, index) => (
         <div
           key={index}
-          className="flex flex-col gap-3 sm:px-4 sm:py-1 sm:first:pl-0"
+          className="flex flex-col gap-3 px-3 py-1 odd:pl-0 sm:px-4 xl:px-4 xl:first:pl-0"
         >
           <Skeleton className="h-5 w-28" />
           <Skeleton className="h-7 w-24" />
-          <Skeleton className="h-4 w-32" />
         </div>
       ))}
     </div>

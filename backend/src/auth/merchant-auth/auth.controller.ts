@@ -36,6 +36,8 @@ import { TotpManagementDto } from './dto/totp-management.dto.js';
 import { TotpSetupDto } from './dto/totp-setup.dto.js';
 import { TotpVerifySetupDto } from './dto/totp-verify-setup.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateLoginAlertsDto } from './dto/update-login-alerts.dto.js';
 // Guards: JwtAuthGuard checks the JWT cookie; ArcjetGuard blocks bots/abuse.
 import { JwtAuthGuard } from './jwt-auth.guard.js';
@@ -189,6 +191,19 @@ export class AuthController {
     @Body() dto: ChangePasswordDto,
   ) {
     return this.authService.changePassword(user.userId, dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ArcjetGuard, TurnstileGuard)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Get('notifications/login-alerts')

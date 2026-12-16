@@ -88,6 +88,13 @@ describe('AuthService', () => {
       update: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
     };
+    passwordResetToken: {
+      findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+    };
     merchantPasskey: {
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
@@ -110,6 +117,7 @@ describe('AuthService', () => {
 
   let emailService: {
     sendVerificationLink: ReturnType<typeof vi.fn>;
+    sendPasswordResetLink: ReturnType<typeof vi.fn>;
     sendLoginCode: ReturnType<typeof vi.fn>;
     sendLoginAlert: ReturnType<typeof vi.fn>;
   };
@@ -244,6 +252,15 @@ describe('AuthService', () => {
         update: vi.fn().mockResolvedValue({}),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      passwordResetToken: {
+        findUnique: vi.fn(),
+        findFirst: vi.fn(),
+        create: vi.fn().mockResolvedValue({
+          id: 'password-reset-token-1',
+        }),
+        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       merchantPasskey: {
         findUnique: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
@@ -268,6 +285,7 @@ describe('AuthService', () => {
 
     emailService = {
       sendVerificationLink: vi.fn().mockResolvedValue(undefined),
+      sendPasswordResetLink: vi.fn().mockResolvedValue(undefined),
       sendLoginCode: vi.fn().mockResolvedValue(undefined),
       sendLoginAlert: vi.fn().mockResolvedValue(undefined),
     };
@@ -1453,6 +1471,107 @@ describe('AuthService', () => {
       });
 
       expect(database.$transaction).toHaveBeenCalledOnce();
+    });
+  });
+
+  // ------------------------------------------------------------
+  // PASSWORD RESET
+  // ------------------------------------------------------------
+
+  describe('forgotPassword & resetPassword', () => {
+    it('returns the generic response for unknown emails without sending an email', async () => {
+      database.merchant.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.forgotPassword({
+          email: 'missing@example.com',
+          turnstileToken: 'valid',
+        }),
+      ).resolves.toEqual({
+        message:
+          'If an account exists with this email address, you will receive instructions to reset your password.',
+      });
+
+      expect(database.passwordResetToken.create).not.toHaveBeenCalled();
+      expect(emailService.sendPasswordResetLink).not.toHaveBeenCalled();
+    });
+
+    it('stores a SHA-256 hashed reset token and emails the reset link', async () => {
+      database.merchant.findUnique.mockResolvedValue({
+        id: merchantId,
+        email,
+        deletedAt: null,
+      });
+      database.passwordResetToken.findFirst.mockResolvedValue(null);
+
+      await service.forgotPassword({
+        email: ` ${email.toUpperCase()} `,
+        turnstileToken: 'valid',
+      });
+
+      expect(database.passwordResetToken.create).toHaveBeenCalledWith({
+        data: {
+          merchantId,
+          tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          expiresAt: expect.any(Date),
+        },
+      });
+      expect(emailService.sendPasswordResetLink).toHaveBeenCalledWith(
+        email,
+        expect.stringContaining('/login?resetToken='),
+      );
+    });
+
+    it('resets the password, consumes the token, and updates passwordChangedAt', async () => {
+      const rawToken = 'reset-token-secret';
+      database.passwordResetToken.findUnique.mockResolvedValue({
+        id: 'password-reset-token-1',
+        merchantId,
+        tokenHash: createHash('sha256').update(rawToken).digest('hex'),
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        usedAt: null,
+      });
+      database.merchant.findUnique.mockResolvedValue({
+        id: merchantId,
+        deletedAt: null,
+      });
+
+      await expect(
+        service.resetPassword({
+          token: rawToken,
+          newPassword: 'New-Strong-Password-123!',
+        }),
+      ).resolves.toEqual({
+        message:
+          'Password reset successfully. You can now log in with your new password.',
+      });
+
+      expect(database.merchant.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: merchantId, deletedAt: null },
+          data: {
+            passwordHash: expect.any(String),
+            passwordChangedAt: expect.any(Date),
+          },
+        }),
+      );
+    });
+
+    it('rejects expired or already-used reset tokens', async () => {
+      database.passwordResetToken.findUnique.mockResolvedValue({
+        id: 'password-reset-token-1',
+        merchantId,
+        tokenHash: 'hash',
+        expiresAt: new Date(Date.now() - 1000),
+        usedAt: null,
+      });
+
+      await expect(
+        service.resetPassword({
+          token: 'expired-token',
+          newPassword: 'New-Strong-Password-123!',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

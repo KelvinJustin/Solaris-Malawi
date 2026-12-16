@@ -28,6 +28,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     sub: string;
     email: string;
     jti: string;
+    iat?: number;
     exp: number;
   }) {
     const uuidPattern =
@@ -62,6 +63,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         name: true,
         email: true,
         deletedAt: true,
+        passwordChangedAt: true,
         profile: {
           select: {
             accountStatus: true,
@@ -72,6 +74,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!merchant || merchant.deletedAt) {
       throw new UnauthorizedException('This account no longer exists');
+    }
+
+    if (
+      merchant.passwordChangedAt &&
+      typeof payload.iat === 'number' &&
+      payload.iat * 1000 < merchant.passwordChangedAt.getTime()
+    ) {
+      throw new UnauthorizedException('Token has been revoked');
     }
 
     // A suspended business profile must not use authenticated endpoints.

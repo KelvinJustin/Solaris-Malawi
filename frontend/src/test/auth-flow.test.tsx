@@ -618,3 +618,47 @@ describe("verify email", () => {
     expect(screen.queryByRole("button", { name: "Send a new verification link" })).not.toBeInTheDocument();
   });
 });
+
+describe("forgot and reset password", () => {
+  it("requests a reset link from the login page and sets a new password via resetToken", async () => {
+    routes[ME] = unauth;
+    routes["POST /v1/auth/forgot-password"] = (body) => {
+      expect(body).toEqual({ email: "merchant@example.com" });
+      return {
+        status: 200,
+        json: {
+          message:
+            "If an account exists with this email address, you will receive instructions to reset your password.",
+        },
+      };
+    };
+    routes["POST /v1/auth/reset-password"] = (body) => {
+      expect(body).toEqual({ token: "reset-token-123", newPassword: "NewPassword123!" });
+      return {
+        status: 200,
+        json: {
+          message: "Password reset successfully. You can now log in with your new password.",
+        },
+      };
+    };
+
+    const user = userEvent.setup();
+    const router = renderApp("/login");
+    await user.click(await screen.findByRole("button", { name: "Forgot password?" }));
+    expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Email"), "merchant@example.com");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("you will receive instructions");
+
+    await router.navigate({ to: "/login", search: { resetToken: "reset-token-123" } });
+    expect(await screen.findByRole("heading", { name: "Set a new password" })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("New password"), "NewPassword123!");
+    await user.type(screen.getByLabelText("Confirm new password"), "NewPassword123!");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+
+    expect(await screen.findByRole("heading", { name: "Welcome" })).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Your password has been reset.");
+  });
+});

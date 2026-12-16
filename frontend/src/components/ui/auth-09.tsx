@@ -4,6 +4,7 @@ import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { LockKeyhole } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import logo from "@/assets/logo.png";
 import visual from "@/assets/platform-analytics.jpg";
 
 type Auth9Props = {
@@ -71,10 +72,19 @@ export default function Auth9({
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
         />
+        <div aria-hidden="true" className="absolute inset-0 bg-black/45" />
         <div className="relative z-10 flex items-center justify-between">
-          <span className="font-semibold tracking-tight text-white md:text-lg lg:text-xl">
-            Solaris
-          </span>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={logo}
+              alt=""
+              aria-hidden="true"
+              className="h-7 w-7 rounded-md object-contain"
+            />
+            <span className="font-semibold tracking-tight text-white md:text-lg lg:text-xl">
+              Solaris
+            </span>
+          </div>
           <Link
             to="/"
             className="flex items-center gap-2 text-xs font-medium text-white/90 transition-colors hover:text-white md:text-sm lg:text-base"

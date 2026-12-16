@@ -8,6 +8,7 @@ import {
 import {
     renderLoginAlertEmail,
     renderOtpEmail,
+    renderPasswordResetEmail,
     renderVerificationEmail,
 } from './email-template.js';
 import type { LoginAlertEmailOptions } from './email-template.js';
@@ -154,6 +155,23 @@ If you did not request this link, you can ignore this email.`;
             'Verify your Solaris email',
             text,
             renderVerificationEmail({ verificationUrl }),
+        );
+    }
+
+    async sendPasswordResetLink(to: string, resetUrl: string) {
+        const text = `Reset your Solaris password by opening this link:
+
+${resetUrl}
+
+This link expires in 15 minutes and can only be used once.
+
+If you did not request a password reset, you can ignore this email.`;
+
+        return this.sendEmail(
+            to,
+            'Reset your Solaris password',
+            text,
+            renderPasswordResetEmail({ resetUrl }),
         );
     }
 

@@ -125,6 +125,70 @@ export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
 </html>`;
 }
 
+export function renderPasswordResetEmail({
+  resetUrl,
+}: {
+  resetUrl: string;
+}): string {
+  const safeUrl = escapeHtml(resetUrl);
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="referrer" content="no-referrer">
+    <title>Reset your password</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f1efeb;color:#302d2b;font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+      Reset your Solaris password using this secure single-use link.
+    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f1efeb;">
+      <tr>
+        <td align="center" style="padding:36px 16px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="padding:24px 32px;background-color:#302d2b;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#f7f6f1;">SOLARIS</td>
+                    <td align="right" style="font-size:10px;font-weight:700;letter-spacing:2px;color:#f17b4b;">MALAWI</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:36px 32px 32px;">
+                <p style="margin:0 0 12px;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1.6px;line-height:1.4;">PASSWORD RESET</p>
+                <h1 style="margin:0 0 14px;color:#302d2b;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:400;line-height:1.2;">Reset your password</h1>
+                <p style="margin:0 0 26px;color:#6b6763;font-size:15px;line-height:1.65;">Open the link below to choose a new password for your Solaris merchant account.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td align="center" style="border-radius:8px;background-color:#bd6a42;">
+                      <a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">Reset password</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:24px 0 0;color:#6b6763;font-size:13px;line-height:1.6;">This link expires in 15 minutes and can only be used once. If the button does not work, copy this address into your browser:</p>
+                <p style="margin:10px 0 0;word-break:break-all;color:#6b6763;font-size:12px;line-height:1.6;">${safeUrl}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 32px;background-color:#f6f4f0;">
+                <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">If you did not request a password reset, you can ignore this email.</p>
+                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">Solaris Malawi · Account security</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 export function renderVerificationEmail({
   verificationUrl,
 }: VerificationEmailOptions): string {

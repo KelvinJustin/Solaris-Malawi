@@ -262,12 +262,14 @@ model Merchant {
   phone           String    @unique
   pinHash         String?
   emailVerifiedAt DateTime?
+  passwordChangedAt DateTime?
   deletedAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   otpChallenges              OtpChallenge[]
   emailVerificationTokens    EmailVerificationToken[]
+  passwordResetTokens        PasswordResetToken[]
   twoFactor                  MerchantTwoFactor?
   recoveryCodes              MerchantRecoveryCode[]
   totpLoginChallenges        TotpLoginChallenge[]
@@ -532,6 +534,22 @@ model EmailVerificationToken {
   @@index([merchantId, createdAt])
   @@index([expiresAt])
   @@map("email_verification_tokens")
+}
+
+// Stores SHA-256 digests of single-use password reset links.
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  merchantId String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, usedAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model MerchantPasskey {
