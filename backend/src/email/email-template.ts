@@ -38,35 +38,38 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
 }
 
-export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
-  const copy = copyByKind[kind];
-  const safeCode = escapeHtml(code);
-  const safeLabel = escapeHtml(copy.label);
-  const safeTitle = escapeHtml(copy.title);
-  const safeIntro = escapeHtml(copy.intro);
-  const safeSafety = escapeHtml(copy.safety);
-
-  return `<!doctype html>
+const documentShell = (title: string, preview: string, body: string): string =>
+  `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>${safeTitle}</title>
+    <meta name="referrer" content="no-referrer">
+    <title>${escapeHtml(title)}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#f1efeb;color:#302d2b;font-family:Arial,Helvetica,sans-serif;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-      ${safeTitle} — use the one-time code in this email to continue.
+      ${escapeHtml(preview)}
     </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f1efeb;">
       <tr>
-        <td align="center" style="padding:36px 16px;">
-          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+        <td align="center" style="padding:48px 16px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:collapse;">
+            ${body}
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+const headerRow = `
             <tr>
-              <td style="padding:24px 32px;background-color:#302d2b;">
+              <td style="padding:0 4px 20px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#f7f6f1;">
+                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#302d2b;">
                       SOLARIS
                     </td>
                     <td align="right" style="font-size:10px;font-weight:700;letter-spacing:2px;color:#f17b4b;">
@@ -75,54 +78,58 @@ export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
                   </tr>
                 </table>
               </td>
-            </tr>
+            </tr>`;
+
+const footerRow = (safety: string) => `
             <tr>
-              <td style="padding:36px 32px 32px;">
+              <td style="padding:32px 4px 0;">
+                <p style="margin:0 0 7px;color:#6b6763;font-size:12px;line-height:1.55;">
+                  ${safety}
+                </p>
+                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">
+                  Solaris Malawi · Account security
+                </p>
+              </td>
+            </tr>`;
+
+export function renderOtpEmail({ kind, code }: OtpEmailOptions): string {
+  const copy = copyByKind[kind];
+  const safeCode = escapeHtml(code);
+  const safeLabel = escapeHtml(copy.label);
+  const safeTitle = escapeHtml(copy.title);
+  const safeIntro = escapeHtml(copy.intro);
+
+  return documentShell(
+    copy.title,
+    `${copy.title} — use the one-time code in this email to continue.`,
+    `${headerRow}
+            <tr>
+              <td style="padding:36px 4px 32px;">
                 <p style="margin:0 0 12px;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1.6px;line-height:1.4;">
                   ${safeLabel}
                 </p>
                 <h1 style="margin:0 0 14px;color:#302d2b;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:400;line-height:1.2;">
                   ${safeTitle}
                 </h1>
-                <p style="margin:0 0 26px;color:#6b6763;font-size:15px;line-height:1.65;">
+                <p style="margin:0 0 28px;color:#6b6763;font-size:15px;line-height:1.65;">
                   ${safeIntro}
                 </p>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#302d2b;border-radius:8px;">
-                  <tr>
-                    <td align="center" style="padding:22px 18px 20px;">
-                      <p style="margin:0 0 8px;color:#c9c4bd;font-size:10px;font-weight:700;letter-spacing:2px;line-height:1.4;">
-                        YOUR ONE-TIME CODE
-                      </p>
-                      <p style="margin:0;color:#f7f6f1;font-family:'Courier New',Courier,monospace;font-size:30px;font-weight:700;letter-spacing:8px;line-height:1.4;">
-                        ${safeCode}
-                      </p>
-                      <p style="margin:9px 0 0;color:#f17b4b;font-size:11px;font-weight:700;letter-spacing:1px;line-height:1.4;">
-                        EXPIRES IN 10 MINUTES
-                      </p>
-                    </td>
-                  </tr>
-                </table>
+                <p style="margin:0 0 8px;color:#89837c;font-size:10px;font-weight:700;letter-spacing:2px;line-height:1.4;">
+                  YOUR ONE-TIME CODE
+                </p>
+                <p style="margin:0 0 8px;color:#302d2b;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;line-height:1.4;">
+                  ${safeCode}
+                </p>
+                <p style="margin:0;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1px;line-height:1.4;">
+                  EXPIRES IN 10 MINUTES
+                </p>
                 <p style="margin:22px 0 0;color:#6b6763;font-size:13px;line-height:1.6;">
                   Enter this code in the Solaris app. For your security, do not share it with anyone.
                 </p>
               </td>
             </tr>
-            <tr>
-              <td style="padding:20px 32px;background-color:#f6f4f0;">
-                <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">
-                  ${safeSafety}
-                </p>
-                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">
-                  Solaris Malawi · Account security
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+${footerRow(escapeHtml(copy.safety))}`,
+  );
 }
 
 export function renderPasswordResetEmail({
@@ -132,42 +139,19 @@ export function renderPasswordResetEmail({
 }): string {
   const safeUrl = escapeHtml(resetUrl);
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <meta name="referrer" content="no-referrer">
-    <title>Reset your password</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#f1efeb;color:#302d2b;font-family:Arial,Helvetica,sans-serif;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-      Reset your Solaris password using this secure single-use link.
-    </div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f1efeb;">
-      <tr>
-        <td align="center" style="padding:36px 16px;">
-          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+  return documentShell(
+    'Reset your password',
+    'Reset your Solaris password using this secure single-use link.',
+    `${headerRow}
             <tr>
-              <td style="padding:24px 32px;background-color:#302d2b;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#f7f6f1;">SOLARIS</td>
-                    <td align="right" style="font-size:10px;font-weight:700;letter-spacing:2px;color:#f17b4b;">MALAWI</td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:36px 32px 32px;">
+              <td style="padding:36px 4px 32px;">
                 <p style="margin:0 0 12px;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1.6px;line-height:1.4;">PASSWORD RESET</p>
                 <h1 style="margin:0 0 14px;color:#302d2b;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:400;line-height:1.2;">Reset your password</h1>
                 <p style="margin:0 0 26px;color:#6b6763;font-size:15px;line-height:1.65;">Open the link below to choose a new password for your Solaris merchant account.</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td align="center" style="border-radius:8px;background-color:#bd6a42;">
-                      <a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">Reset password</a>
+                    <td style="border-radius:8px;background-color:#302d2b;">
+                      <a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#f7f6f1;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">Reset password</a>
                     </td>
                   </tr>
                 </table>
@@ -175,18 +159,8 @@ export function renderPasswordResetEmail({
                 <p style="margin:10px 0 0;word-break:break-all;color:#6b6763;font-size:12px;line-height:1.6;">${safeUrl}</p>
               </td>
             </tr>
-            <tr>
-              <td style="padding:20px 32px;background-color:#f6f4f0;">
-                <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">If you did not request a password reset, you can ignore this email.</p>
-                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">Solaris Malawi · Account security</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+${footerRow('If you did not request a password reset, you can ignore this email.')}`,
+  );
 }
 
 export function renderVerificationEmail({
@@ -194,42 +168,19 @@ export function renderVerificationEmail({
 }: VerificationEmailOptions): string {
   const safeUrl = escapeHtml(verificationUrl);
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <meta name="referrer" content="no-referrer">
-    <title>Verify your email</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#f1efeb;color:#302d2b;font-family:Arial,Helvetica,sans-serif;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-      Confirm your email address to continue with Solaris.
-    </div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f1efeb;">
-      <tr>
-        <td align="center" style="padding:36px 16px;">
-          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+  return documentShell(
+    'Verify your email',
+    'Confirm your email address to continue with Solaris.',
+    `${headerRow}
             <tr>
-              <td style="padding:24px 32px;background-color:#302d2b;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#f7f6f1;">SOLARIS</td>
-                    <td align="right" style="font-size:10px;font-weight:700;letter-spacing:2px;color:#f17b4b;">MALAWI</td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:36px 32px 32px;">
+              <td style="padding:36px 4px 32px;">
                 <p style="margin:0 0 12px;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1.6px;line-height:1.4;">EMAIL VERIFICATION</p>
                 <h1 style="margin:0 0 14px;color:#302d2b;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:400;line-height:1.2;">Verify your email</h1>
                 <p style="margin:0 0 26px;color:#6b6763;font-size:15px;line-height:1.65;">Confirm that this is your email address to finish setting up your Solaris account.</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td align="center" style="border-radius:8px;background-color:#bd6a42;">
-                      <a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">Verify email</a>
+                    <td style="border-radius:8px;background-color:#302d2b;">
+                      <a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#f7f6f1;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">Verify email</a>
                     </td>
                   </tr>
                 </table>
@@ -237,18 +188,8 @@ export function renderVerificationEmail({
                 <p style="margin:10px 0 0;word-break:break-all;color:#6b6763;font-size:12px;line-height:1.6;">${safeUrl}</p>
               </td>
             </tr>
-            <tr>
-              <td style="padding:20px 32px;background-color:#f6f4f0;">
-                <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">If you did not request this, you can ignore this email.</p>
-                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">Solaris Malawi · Account security</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+${footerRow('If you did not request this, you can ignore this email.')}`,
+  );
 }
 
 export function renderLoginAlertEmail({
@@ -264,63 +205,21 @@ export function renderLoginAlertEmail({
   );
   const safeUserAgent = escapeHtml(userAgent || 'Not available');
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <title>New sign-in to your Solaris account</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#f1efeb;color:#302d2b;font-family:Arial,Helvetica,sans-serif;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-      A successful sign-in was just completed to your Solaris account.
-    </div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f1efeb;">
-      <tr>
-        <td align="center" style="padding:36px 16px;">
-          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+  return documentShell(
+    'New sign-in to your Solaris account',
+    'A successful sign-in was just completed to your Solaris account.',
+    `${headerRow}
             <tr>
-              <td style="padding:24px 32px;background-color:#302d2b;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td style="font-size:15px;font-weight:700;letter-spacing:2px;color:#f7f6f1;">SOLARIS</td>
-                    <td align="right" style="font-size:10px;font-weight:700;letter-spacing:2px;color:#f17b4b;">MALAWI</td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:36px 32px 32px;">
+              <td style="padding:36px 4px 32px;">
                 <p style="margin:0 0 12px;color:#bd6a42;font-size:11px;font-weight:700;letter-spacing:1.6px;line-height:1.4;">ACCOUNT SECURITY</p>
                 <h1 style="margin:0 0 14px;color:#302d2b;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:400;line-height:1.2;">New sign-in detected</h1>
                 <p style="margin:0 0 24px;color:#6b6763;font-size:15px;line-height:1.65;">A successful sign-in was just completed to your Solaris account. Here are the details:</p>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #e8e4de;border-radius:8px;">
-                  <tr>
-                    <td style="padding:16px 18px;border-bottom:1px solid #e8e4de;">
-                      <p style="margin:0 0 5px;color:#89837c;font-size:11px;font-weight:700;letter-spacing:1px;">TIME</p>
-                      <p style="margin:0;color:#302d2b;font-size:14px;line-height:1.5;">${safeSignedInAt}</p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <p style="margin:0 0 5px;color:#89837c;font-size:11px;font-weight:700;letter-spacing:1px;">BROWSER OR DEVICE</p>
-                      <p style="margin:0;word-break:break-word;color:#302d2b;font-size:14px;line-height:1.5;">${safeUserAgent}</p>
-                    </td>
-                  </tr>
-                </table>
+                <p style="margin:0 0 5px;color:#89837c;font-size:11px;font-weight:700;letter-spacing:1px;">TIME</p>
+                <p style="margin:0 0 20px;color:#302d2b;font-size:14px;line-height:1.5;">${safeSignedInAt}</p>
+                <p style="margin:0 0 5px;color:#89837c;font-size:11px;font-weight:700;letter-spacing:1px;">BROWSER OR DEVICE</p>
+                <p style="margin:0;word-break:break-word;color:#302d2b;font-size:14px;line-height:1.5;">${safeUserAgent}</p>
               </td>
             </tr>
-            <tr>
-              <td style="padding:20px 32px;background-color:#f6f4f0;">
-                <p style="margin:0 0 7px;color:#57534f;font-size:12px;line-height:1.55;">If this was not you, change your password and review the passkeys and two-factor authentication on your account.</p>
-                <p style="margin:0;color:#89837c;font-size:11px;line-height:1.5;">Solaris Malawi · Account security</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+${footerRow('If this was not you, change your password and review the passkeys and two-factor authentication on your account.')}`,
+  );
 }
