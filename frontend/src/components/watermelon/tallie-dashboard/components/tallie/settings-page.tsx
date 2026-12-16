@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { ResourceBoundary, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -23,6 +22,7 @@ import {
 import { genericErrorMessage } from "@/lib/messages";
 import {
   BUSINESS_TYPE_LABEL,
+  isEditable,
   statusMeta,
   type MerchantProfile,
 } from "@/lib/profile";
@@ -32,94 +32,81 @@ import { DashboardLink } from "./navigation";
 import { useTheme } from "./theme-provider";
 import { cn } from "@/lib/utils";
 
-const settingCategories = [
-  {
-    title: "Account & Profile",
-    description: "Business details, contact information, and account identity.",
-    href: "/account",
-    action: "Manage profile",
-  },
-  {
-    title: "Security & Authentication",
-    description: "Sign-in, verification, and account security.",
-  },
-  {
-    title: "Notifications",
-    description: "Updates about your account and payment activity.",
-    href: "/notifications",
-    action: "Manage notifications",
-  },
-  {
-    title: "Payment Configuration",
-    description: "Payment methods available to your customers.",
-    href: "/payment-methods",
-    action: "Manage payment methods",
-  },
-  {
-    title: "Team & Access",
-    description: "Team members, roles, and workspace access.",
-  },
-  {
-    title: "Settlement & Financial",
-    description: "Settlement, payout, and financial preferences.",
-  },
-] as const;
+const themeOptions = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const satisfies readonly { value: Theme; label: string }[];
 
-const themeOptions: {
-  value: Theme;
-  label: string;
-  description: string;
-  Icon: LucideIcon;
-}[] = [
-  {
-    value: "system",
-    label: "System",
-    description: "Match your device preference.",
-    Icon: Monitor,
-  },
-  {
-    value: "light",
-    label: "Light",
-    description: "Use a bright appearance.",
-    Icon: Sun,
-  },
-  {
-    value: "dark",
-    label: "Dark",
-    description: "Use a dimmed appearance.",
-    Icon: Moon,
-  },
-];
-
-function SettingsSection({
+function SettingsGroup({
   title,
-  description,
   children,
 }: {
   title: string;
-  description?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
-      <header className="mb-5 border-b pb-3">
-        <h2 className="font-semibold tracking-tight">{title}</h2>
-        {description ? (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        ) : null}
-      </header>
-      {children}
+    <section className="mt-12">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h2>
+      <div className="mt-1">{children}</div>
     </section>
   );
 }
 
-function SettingRow({ label, value }: { label: string; value: ReactNode }) {
+function SettingsRow({
+  title,
+  description,
+  meta,
+  children,
+}: {
+  title: string;
+  description?: string;
+  meta?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium">{value}</dd>
+    <div className="flex items-start justify-between gap-6 border-t py-4">
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {description ? (
+          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+        {meta ? (
+          <div className="mt-1 text-xs text-muted-foreground">{meta}</div>
+        ) : null}
+      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-3 pt-0.5 text-right">
+          {children}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function SettingsLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    <DashboardLink
+      href={href}
+      className="text-sm font-semibold text-primary hover:underline"
+    >
+      {children}
+    </DashboardLink>
+  );
+}
+
+function NotProvided() {
+  return <span className="text-sm text-muted-foreground">Not provided</span>;
 }
 
 export function SettingsPage() {
@@ -183,34 +170,15 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
+    <div className="mx-auto w-full max-w-[720px] px-4 py-8 md:px-8 md:py-12">
       <header>
         <p className="text-sm font-medium text-primary">Account</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Manage your account, business, payout, security, and appearance
           preferences.
         </p>
       </header>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        {settingCategories.map((category) => (
-          <section key={category.title} className="border bg-card p-5 sm:p-6">
-            <h2 className="font-semibold tracking-tight">{category.title}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {category.description}
-            </p>
-            {"href" in category && "action" in category ? (
-              <DashboardLink
-                href={category.href}
-                className="mt-4 inline-flex text-sm font-medium text-primary hover:underline"
-              >
-                {category.action}
-              </DashboardLink>
-            ) : null}
-          </section>
-        ))}
-      </div>
 
       <ResourceBoundary
         resource={profile}
@@ -218,203 +186,209 @@ export function SettingsPage() {
         loading={
           <div role="status" aria-live="polite" className="space-y-3">
             <span className="sr-only">Loading settings…</span>
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-40 w-full" />
-            <Skeleton className="h-40 w-full" />
+            <Skeleton className="mt-8 h-12 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
           </div>
         }
       >
         {(data) => (
-          <div className="flex flex-col gap-5">
-            <SettingsSection
-              title="Account"
-              description="The sign-in details for this Solaris account."
-            >
-              <dl className="grid gap-5 sm:grid-cols-3">
-                <SettingRow label="Account holder" value={displayName} />
-                <SettingRow label="Email address" value={merchant?.email} />
-                <SettingRow
-                  label="Account status"
-                  value={<StatusPill status={data.accountStatus} />}
-                />
-              </dl>
-            </SettingsSection>
-
-            <SettingsSection
-              title="Business & verification"
-              description="Your registered business details and verification progress."
-            >
-              <dl className="grid gap-5 sm:grid-cols-3">
-                <SettingRow
-                  label="Business name"
-                  value={data.businessName?.trim() || "Not provided"}
-                />
-                <SettingRow
-                  label="Business type"
-                  value={
-                    data.businessType
-                      ? BUSINESS_TYPE_LABEL[data.businessType]
-                      : "Not provided"
-                  }
-                />
-                <SettingRow
-                  label="Verification"
-                  value={statusMeta(data.accountStatus).label}
-                />
-              </dl>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <Button asChild variant="outline" size="sm">
-                  <DashboardLink href="/account">
-                    Edit business details
-                  </DashboardLink>
-                </Button>
-                <Button asChild variant="outline" size="sm">
-                  <DashboardLink href="/verification">
-                    Manage verification
-                  </DashboardLink>
-                </Button>
+          <>
+            <div className="mt-8 flex items-center gap-4 border-t pt-5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                {displayName.charAt(0).toUpperCase()}
               </div>
-            </SettingsSection>
-
-            <SettingsSection
-              title="Payouts"
-              description="Where Solaris settles your collected payments."
-            >
-              <dl className="grid gap-5 sm:grid-cols-2">
-                <SettingRow label="Settlement currency" value="MWK" />
-                <SettingRow
-                  label="Payout destination"
-                  value="Registered with Solaris Operations"
-                />
-              </dl>
-              <p className="mt-4 text-sm text-muted-foreground">
-                Settlements are sent to the bank account or mobile wallet
-                registered with Solaris. Contact support to change your payout
-                destination.
-              </p>
-            </SettingsSection>
-
-            <SettingsSection
-              title="Checkout branding"
-              description="The business logo shown on your profile."
-            >
-              {data.logoUrl ? (
-                <img
-                  src={data.logoUrl}
-                  alt={`${data.businessName?.trim() || "Business"} logo`}
-                  className="max-h-16 max-w-48 object-contain object-left"
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No business logo has been added yet. Logo upload will be
-                  available soon.
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-sm font-semibold">
+                    {displayName}
+                  </span>
+                  <StatusPill status={data.accountStatus} />
+                </div>
+                <p className="truncate text-[13px] text-muted-foreground">
+                  {merchant?.email}
                 </p>
-              )}
-            </SettingsSection>
-
-            <SettingsSection
-              title="Account access"
-              description="Signed in as this account."
-            >
-              <dl className="mb-4">
-                <SettingRow label="Email address" value={merchant?.email} />
-              </dl>
-              {logoutError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {logoutError}
-                </p>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isLoggingOut}
-                onClick={() => void handleLogout()}
+              </div>
+              <DashboardLink
+                href="/verification"
+                className="shrink-0 text-sm font-semibold text-primary hover:underline"
               >
-                {isLoggingOut ? "Logging out…" : "Log out"}
-              </Button>
-            </SettingsSection>
-          </div>
+                {isEditable(data.accountStatus)
+                  ? "Complete verification"
+                  : "View verification"}
+              </DashboardLink>
+            </div>
+
+            <SettingsGroup title="Business & verification">
+              <SettingsRow title="Business name">
+                {data.businessName?.trim() ? (
+                  <span className="text-sm">
+                    {data.businessName.trim()}
+                  </span>
+                ) : (
+                  <NotProvided />
+                )}
+                <SettingsLink href="/account">Edit</SettingsLink>
+              </SettingsRow>
+              <SettingsRow title="Business type">
+                {data.businessType ? (
+                  <span className="text-sm">
+                    {BUSINESS_TYPE_LABEL[data.businessType]}
+                  </span>
+                ) : (
+                  <NotProvided />
+                )}
+              </SettingsRow>
+              <SettingsRow
+                title="Verification status"
+                description={
+                  data.accountStatus === "APPROVED"
+                    ? undefined
+                    : "Required before you can accept live payments."
+                }
+              >
+                <span className="text-sm">
+                  {statusMeta(data.accountStatus).label}
+                </span>
+                <SettingsLink href="/verification">Manage</SettingsLink>
+              </SettingsRow>
+              <SettingsRow
+                title="Checkout branding"
+                description="The business logo shown on your checkout and profile."
+              >
+                {data.logoUrl ? (
+                  <img
+                    src={data.logoUrl}
+                    alt={`${data.businessName?.trim() || "Business"} logo`}
+                    className="h-8 w-auto max-w-32 object-contain"
+                  />
+                ) : (
+                  <NotProvided />
+                )}
+              </SettingsRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Payouts & settlement">
+              <SettingsRow title="Settlement currency">
+                <span className="text-sm">MWK</span>
+              </SettingsRow>
+              <SettingsRow
+                title="Payout destination"
+                description="Settlements are sent to the bank account or mobile wallet registered with Solaris. Contact support to change your payout destination."
+              >
+                <span className="text-sm">Registered with Solaris</span>
+              </SettingsRow>
+            </SettingsGroup>
+          </>
         )}
       </ResourceBoundary>
 
-      <section className="border bg-card p-5 sm:p-6">
-        <div>
-          <h2 className="font-semibold tracking-tight">
-            Login &amp; Authentication
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage passkeys and authenticator-based two-factor sign-in.
-          </p>
-        </div>
-
-        <div className="mt-5 divide-y border-y">
-          <PasswordSettings />
-          <PasskeySettings />
-
-          <TotpSettings />
-
-          <LoginAlertsSettings />
-        </div>
-      </section>
-
-      <section className="border bg-card p-5 sm:p-6">
-        <div>
-          <h2 className="font-semibold tracking-tight">Preferences</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Appearance settings for this device.
-          </p>
-        </div>
-
-        <h3 className="mt-5 font-medium tracking-tight">Appearance</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Choose a theme or follow your device setting.
-        </p>
-        <fieldset className="mt-5 grid gap-3 sm:grid-cols-3">
-          <legend className="sr-only">Theme</legend>
-          {themeOptions.map(({ value, label, description, Icon }) => (
-            <label key={value} className="relative block cursor-pointer">
-              <input
-                type="radio"
-                name="theme"
-                value={value}
-                checked={theme === value}
-                onChange={() => setTheme(value)}
-                className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
-              />
-              <span className="relative flex min-h-32 flex-col gap-3 border bg-background p-4 transition-colors hover:border-primary peer-checked:border-primary peer-checked:bg-primary/5 peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                <Icon
-                  className="size-5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="font-medium">{label}</span>
-                <span className="text-sm text-muted-foreground">
-                  {description}
-                </span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      </section>
-
-      <section className="border border-destructive/30 bg-card px-4 py-4 sm:px-5 sm:py-5">
-        <header className="mb-5 border-b border-destructive/20 pb-3">
-          <h2 className="font-semibold tracking-tight text-destructive">
-            Danger zone
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Deleting your account soft-deletes your merchant profile and signs
-            you out. This cannot be undone from the dashboard.
-          </p>
-        </header>
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          onClick={() => setIsDeleteOpen(true)}
+      <SettingsGroup title="Security">
+        <PasswordSettings />
+        <PasskeySettings />
+        <TotpSettings />
+        <LoginAlertsSettings />
+        <SettingsRow
+          title="Log out"
+          description="Sign out of this Solaris account on this device."
         >
-          Delete account
-        </Button>
+          <div className="flex flex-col items-end gap-2">
+            {logoutError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {logoutError}
+              </p>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isLoggingOut}
+              onClick={() => void handleLogout()}
+            >
+              {isLoggingOut ? "Logging out…" : "Log out"}
+            </Button>
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="More">
+        <SettingsRow
+          title="Notifications"
+          description="Updates about your account and payment activity."
+        >
+          <SettingsLink href="/notifications">Manage</SettingsLink>
+        </SettingsRow>
+        <SettingsRow
+          title="Payment methods"
+          description="Payment methods available to your customers."
+        >
+          <SettingsLink href="/payment-methods">Manage</SettingsLink>
+        </SettingsRow>
+        <SettingsRow
+          title="Payment links"
+          description="Create and share payment links with your customers."
+        >
+          <SettingsLink href="/payment-links">Manage</SettingsLink>
+        </SettingsRow>
+        <SettingsRow
+          title="Team & access"
+          description="Team members, roles, and workspace access."
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Appearance">
+        <SettingsRow
+          title="Theme"
+          description="Choose a theme or follow your device setting."
+        >
+          <div
+            className="inline-flex rounded-md border p-0.5"
+            role="radiogroup"
+            aria-label="Theme"
+          >
+            {themeOptions.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={theme === value}
+                onClick={() => setTheme(value)}
+                className={cn(
+                  "px-3 py-1.5 text-sm font-medium transition-colors",
+                  theme === value
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <section className="mt-12 border-t">
+        <div className="flex items-start justify-between gap-6 py-4">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-destructive">
+              Delete account
+            </h3>
+            <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
+              Soft-deletes your merchant profile and signs you out. This cannot
+              be undone from the dashboard.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            className="shrink-0"
+            onClick={() => setIsDeleteOpen(true)}
+          >
+            Delete account
+          </Button>
+        </div>
       </section>
 
       <Dialog
@@ -513,10 +487,10 @@ function PasswordSettings() {
   }
 
   return (
-    <div className="py-4">
+    <div className="border-t py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-medium">Change password</h3>
+          <h3 className="text-sm font-semibold">Change password</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Change the password used to sign in.
           </p>
@@ -663,10 +637,10 @@ function LoginAlertsSettings() {
   }
 
   return (
-    <div className="py-4">
+    <div className="border-t py-4">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-medium">Login alerts</h3>
+          <h3 className="text-sm font-semibold">Login alerts</h3>
           <p className="mt-1 break-all text-sm text-muted-foreground">
             Email after each successful sign-in
             {merchant?.email ? ` to ${merchant.email}` : ""}.
@@ -821,10 +795,10 @@ function TotpSettings() {
   }
 
   return (
-    <div className="py-4">
+    <div className="border-t py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-sm font-medium">Authenticator app (2FA)</h3>
+          <h3 className="text-sm font-semibold">Authenticator app (2FA)</h3>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             Require a time-based code from an authenticator app after your password at sign-in.
           </p>
@@ -1098,10 +1072,10 @@ function PasskeySettings() {
   }
 
   return (
-    <div className="py-4">
+    <div className="border-t py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-medium">Passkeys</h3>
+          <h3 className="text-sm font-semibold">Passkeys</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Use Face ID, fingerprint, or your device PIN to sign in.
           </p>
