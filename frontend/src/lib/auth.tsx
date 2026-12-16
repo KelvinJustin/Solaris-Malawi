@@ -6,6 +6,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { api, ApiError, setSessionToken } from "./api";
+import { takeTurnstileToken } from "@/components/Turnstile";
 
 export type Merchant = { userId: string; name: string; email: string };
 
@@ -125,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const challenge = await api<LoginChallenge>("/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { email, password, turnstileToken: takeTurnstileToken() },
     });
 
     if (challenge.method === "SESSION") {
@@ -216,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(async (input: RegisterInput) => {
     // Registration does not create a session; the caller sends the merchant to verify their email.
-    await api("/auth/register", { method: "POST", body: input });
+    await api("/auth/register", { method: "POST", body: { ...input, turnstileToken: takeTurnstileToken() } });
   }, []);
 
   const verifyEmail = useCallback(async (token: string) => {

@@ -25,6 +25,17 @@ vi.mock("@simplewebauthn/browser", () => ({
   startRegistration: vi.fn(),
 }));
 
+vi.mock("@/components/Turnstile", async () => {
+  const React = await import("react");
+  return {
+    Turnstile: ({ onReady }: { onReady: (ready: boolean) => void }) => {
+      React.useEffect(() => { onReady(true); }, [onReady]);
+      return null;
+    },
+    takeTurnstileToken: () => undefined,
+  };
+});
+
 installFakeApi();
 
 /** Fakes a merchant without 2FA or passkeys: password login emails an OTP. */

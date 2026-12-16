@@ -3,6 +3,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import Auth9, { Auth9Field } from "@/components/ui/auth-09";
 import { FormMessage } from "@/components/AuthLayout";
+import { Turnstile } from "@/components/Turnstile";
 import { ApiError } from "@/lib/api";
 import { isEmailNotVerified, LoginSessionError, useAuth } from "@/lib/auth";
 import { genericErrorMessage } from "@/lib/messages";
@@ -56,6 +57,8 @@ function Login() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [securityReady, setSecurityReady] = useState(false);
+  const [securityAttempt, setSecurityAttempt] = useState(0);
   const [usingRecoveryCode, setUsingRecoveryCode] = useState(false);
   const supportsPasskeys = browserSupportsWebAuthn();
   // Kept in memory only so "Send a new code" can repeat step 1. Never persisted, cleared when done.
@@ -63,6 +66,7 @@ function Login() {
 
   async function onSubmitCredentials(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!securityReady) return;
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email")).trim();
     const password = String(form.get("password"));
@@ -93,6 +97,8 @@ function Login() {
       }
       setError(passwordStepError(err));
     } finally {
+      setSecurityReady(false);
+      setSecurityAttempt((value) => value + 1);
       setSubmitting(false);
     }
   }
@@ -138,7 +144,7 @@ function Login() {
   }
 
   async function onResend() {
-    if (step.kind !== "email-code") return;
+    if (step.kind !== "email-code" || !securityReady) return;
     setError(null);
     setNotice(null);
     setSubmitting(true);
@@ -161,6 +167,8 @@ function Login() {
     } catch (err) {
       setError(passwordStepError(err));
     } finally {
+      setSecurityReady(false);
+      setSecurityAttempt((value) => value + 1);
       setSubmitting(false);
     }
   }
@@ -224,17 +232,18 @@ function Login() {
           />
           <button
             type="submit"
-            className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
+            className="mt-2 w-full rounded-[4px] bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
             disabled={submitting}
           >
             {submitting ? "Checking…" : "Verify and log in"}
           </button>
         </form>
         <div className="mt-6 flex flex-col items-center gap-2 text-sm text-neutral-600">
+          <Turnstile key={securityAttempt} onReady={setSecurityReady} />
           <button
             type="button"
             onClick={onResend}
-            disabled={submitting}
+            disabled={submitting || !securityReady}
             className="font-semibold text-neutral-900 underline underline-offset-4 disabled:cursor-wait"
           >
             Send a new code
@@ -284,7 +293,7 @@ function Login() {
           />
           <button
             type="submit"
-            className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
+            className="mt-2 w-full rounded-[4px] bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
             disabled={submitting}
           >
             {submitting ? "Checking…" : "Verify and log in"}
@@ -331,10 +340,11 @@ function Login() {
         {error ? <FormMessage kind="error">{error}</FormMessage> : null}
         <Auth9Field label="Email" name="email" type="email" autoComplete="email" placeholder="Enter your email" defaultValue={emailFromSearch} required />
         <Auth9Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" required />
+        <Turnstile key={securityAttempt} onReady={setSecurityReady} />
         <button
           type="submit"
-          className="mt-2 w-full rounded-lg bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
-          disabled={submitting}
+          className="mt-2 w-full rounded-[4px] bg-[#e8560a] py-3.5 text-sm font-medium text-neutral-950 shadow-sm transition-colors hover:bg-[#d34c05] active:bg-[#bd4304] disabled:cursor-wait"
+          disabled={submitting || !securityReady}
         >
           {submitting ? "Logging in…" : "Log in"}
         </button>

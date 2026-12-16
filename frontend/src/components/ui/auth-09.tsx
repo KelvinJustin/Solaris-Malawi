@@ -39,7 +39,7 @@ export function Auth9Field({
       </label>
       <input
         id={fieldId}
-        className={`w-full rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-[#e8560a] focus:outline-none focus:ring-1 focus:ring-[#e8560a] ${className ?? ""}`}
+        className={`w-full rounded-[4px] border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-[#e8560a] focus:outline-none focus:ring-1 focus:ring-[#e8560a] ${className ?? ""}`}
         {...props}
       />
     </motion.div>
@@ -114,7 +114,7 @@ export default function Auth9({
                 onClick={passkeyAction}
                 disabled={passkeyPending}
                 aria-busy={passkeyPending}
-                className="flex w-full items-center justify-center gap-3 rounded-button border border-neutral-200 bg-white py-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 active:bg-neutral-100 disabled:cursor-wait"
+                className="flex w-full items-center justify-center gap-3 rounded-[4px] border border-neutral-200 bg-white py-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 active:bg-neutral-100 disabled:cursor-wait"
               >
                 <LockKeyhole aria-hidden="true" size={18} />
                 {passkeyPending ? "Checking passkey…" : "Use a passkey"}

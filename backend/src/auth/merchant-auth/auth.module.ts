@@ -11,12 +11,14 @@ import { AuthService } from './auth.service.js';
 import { TotpService } from './totp.service.js';
 import { JwtStrategy } from './jwt/jwt.strategy.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
+import { TurnstileModule } from '../../turnstile/turnstile.module.js';
 
 @Module({
   imports: [
     ConfigModule,
     DatabaseModule,
     EmailModule,
+    TurnstileModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],

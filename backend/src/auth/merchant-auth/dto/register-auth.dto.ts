@@ -1,6 +1,7 @@
 import {
   IsString,
   IsEmail,
+  IsNotEmpty,
   IsPhoneNumber,
   MinLength,
   MaxLength,
@@ -22,4 +23,10 @@ export class RegisterAuthDto {
 
   @IsPhoneNumber('MW')
   phone!: string;
+
+  // Checked by TurnstileGuard; declared here so the whitelist accepts it.
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2048)
+  turnstileToken!: string;
 }

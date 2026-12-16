@@ -16,6 +16,8 @@ npm run dev            # http://localhost:5173
 
 `VITE_API_URL` (in `.env`) is the API **origin** without a trailing slash or `/v1`; the app adds the prefix itself. Defaults to `http://localhost:3000`.
 
+Set `VITE_TURNSTILE_SITE_KEY` in the frontend environment to your Cloudflare Turnstile site key and `TURNSTILE_SECRET_KEY` in the backend environment to the matching secret. Configure the widget's allowed hostnames in Cloudflare. Restart the servers after changing environment variables; rebuild the frontend for production. The secret must never be put in a Vite variable or committed. Registration, password login and resending a login code fail closed if the security check is unavailable. Passkey login does not use this widget. Cloudflare provides separate testing keys for local development; do not use them in production.
+
 The backend's `FRONTEND_URL` must exactly match this origin (e.g. `http://localhost:5173`), because credentialed CORS cannot use a wildcard origin.
 
 ---

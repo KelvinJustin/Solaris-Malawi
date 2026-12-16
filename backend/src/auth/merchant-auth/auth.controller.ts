@@ -40,6 +40,7 @@ import { UpdateLoginAlertsDto } from './dto/update-login-alerts.dto.js';
 // Guards: JwtAuthGuard checks the JWT cookie; ArcjetGuard blocks bots/abuse.
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
+import { TurnstileGuard } from '../../turnstile/turnstile.guard.js';
 
 // Name of the cookie used to store the JWT. Defined once so "set" and
 // "clear" can never drift apart and leave a stale cookie behind.
@@ -102,6 +103,7 @@ export class AuthController {
   // (email format, password strength, etc.) BEFORE this method runs;
   // invalid payloads get a 400 automatically.
   @Post('register')
+  @UseGuards(ArcjetGuard, TurnstileGuard)
   register(@Body() dto: RegisterAuthDto) {
     // Delegate merchant registration logic to the authentication service.
     return this.authService.register(dto);
@@ -111,6 +113,7 @@ export class AuthController {
   // session cookie immediately; accounts with TOTP receive a challenge token
   // for the authenticator step.
   @Post('login')
+  @UseGuards(ArcjetGuard, TurnstileGuard)
   async login(
     @Body() dto: LoginAuthDto,
     @Req() request: Request,

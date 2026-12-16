@@ -13,6 +13,7 @@ import { AuthService } from './auth.service.js';
 import { TotpService } from './totp.service.js';
 import { AuthController } from './auth.controller.js';
 import { ArcjetGuard } from '../../arcjet/arcjet.guard.js';
+import { TurnstileService } from '../../turnstile/turnstile.service.js';
 import request from 'supertest';
 import { DatabaseService } from '../../database/database.service.js';
 import { EmailService } from '../../email/email.service.js';
@@ -318,7 +319,7 @@ describe('AuthController email verification', () => {
   beforeEach(async () => {
     const module = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [{ provide: AuthService, useValue: authService }, { provide: TurnstileService, useValue: { verify: vi.fn().mockResolvedValue(true) } }],
     })
       .overrideGuard(ArcjetGuard)
       .useValue({ canActivate: () => true })
@@ -428,7 +429,7 @@ describe('AuthController passkey login', () => {
   beforeEach(async () => {
     const module = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [{ provide: AuthService, useValue: authService }, { provide: TurnstileService, useValue: { verify: vi.fn().mockResolvedValue(true) } }],
     })
       .overrideGuard(ArcjetGuard)
       .useValue({ canActivate: () => true })
@@ -492,7 +493,7 @@ describe('AuthController TOTP login', () => {
   beforeEach(async () => {
     const module = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [{ provide: AuthService, useValue: authService }, { provide: TurnstileService, useValue: { verify: vi.fn().mockResolvedValue(true) } }],
     })
       .overrideGuard(ArcjetGuard)
       .useValue({ canActivate: () => true })
@@ -542,7 +543,7 @@ describe('AuthController password login', () => {
   beforeEach(async () => {
     const module = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [{ provide: AuthService, useValue: authService }, { provide: TurnstileService, useValue: { verify: vi.fn().mockResolvedValue(true) } }],
     })
       .overrideGuard(ArcjetGuard)
       .useValue({ canActivate: () => true })
@@ -629,7 +630,7 @@ describe('AuthController email OTP login', () => {
     vi.clearAllMocks();
     const module = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [{ provide: AuthService, useValue: authService }, { provide: TurnstileService, useValue: { verify: vi.fn().mockResolvedValue(true) } }],
     })
       .overrideGuard(ArcjetGuard)
       .useValue({ canActivate: () => true })
