@@ -83,7 +83,7 @@ export function FormMessage({ kind, children }: { kind: "error" | "success"; chi
       ? "bg-destructive/10 text-destructive"
       : "bg-muted text-foreground";
   return (
-    <p role={kind === "error" ? "alert" : "status"} className={`rounded-2xl px-4 py-3 text-sm font-medium ${styles}`}>
+    <p role={kind === "error" ? "alert" : "status"} className={`rounded-[4px] px-4 py-3 text-sm font-medium ${styles}`}>
       {children}
     </p>
   );
