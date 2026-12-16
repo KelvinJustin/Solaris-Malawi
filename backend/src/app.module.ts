@@ -4,6 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { createRequestId } from './logging/request-id.js';
 import { createPinoTargets } from './logging/pino-targets.js';
 import { AppController } from './app.controller.js';
+import { HealthController } from './health.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { MerchantsModule } from './merchants/merchants.module.js';
 import { AuthModule } from './auth/merchant-auth/auth.module.js';
@@ -101,6 +102,6 @@ import { MerchantApiModule } from './merchant-api/merchant-api.module.js';
     SettlementsModule,
     MerchantApiModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, HealthController],
 })
 export class AppModule {}
