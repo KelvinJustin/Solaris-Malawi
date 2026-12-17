@@ -1,8 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
-import { FileText, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { FileText } from "lucide-react";
 import { ResourceBoundary, Skeleton } from "@/components/states";
-import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
+import { FileUploader } from "@/components/ui/file-upload-1";
 import { ApiError, api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { isEditable, statusMeta, type MerchantProfile } from "@/lib/profile";
@@ -65,14 +65,16 @@ function VerificationContent({
   setMessage: (message: string | null) => void;
 }) {
   const { expireSession } = useAuth();
-  const fileInput = useRef<HTMLInputElement>(null);
   const uploadSectionRef = useRef<HTMLElement>(null);
   const [documentType, setDocumentType] =
     useState<DocumentType>("NATIONAL_ID_FRONT");
-  const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadResetKey, setUploadResetKey] = useState(0);
+  const [uploadedDocLabel, setUploadedDocLabel] = useState<string | null>(
+    null,
+  );
   const editable = isEditable(profile.accountStatus);
   const documents = [...profile.documents].sort(
     (left, right) =>
@@ -93,24 +95,24 @@ function VerificationContent({
   function focusUploadFor(type: DocumentType) {
     if (!editable) return;
     setDocumentType(type);
-    setFile(null);
-    if (fileInput.current) fileInput.current.value = "";
     setError(null);
     setMessage(null);
     uploadSectionRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "start",
     });
-    fileInput.current?.focus({ preventScroll: true });
   }
 
-  async function uploadDocument(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editable || isUploading || !file) return;
+  async function uploadFileWithProgress(
+    uploadFile: File,
+    onProgress: (progress: number) => void,
+  ): Promise<void> {
+    if (!editable) {
+      throw new Error("Verification is locked for this account.");
+    }
 
-    if (!ACCEPTED_TYPES.has(file.type)) {
-      setError("Choose a PDF, JPEG, or PNG file.");
-      return;
+    if (!ACCEPTED_TYPES.has(uploadFile.type)) {
+      throw new Error("Choose a PDF, JPEG, or PNG file.");
     }
 
     setIsUploading(true);
@@ -120,41 +122,52 @@ function VerificationContent({
     try {
       const intent = await api<UploadIntent>("/merchants/documents/upload-url", {
         method: "POST",
-        body: { type: documentType, contentType: file.type },
+        body: { type: documentType, contentType: uploadFile.type },
       });
 
-      if (file.size <= 0 || file.size > intent.maxFileSizeBytes) {
+      if (
+        uploadFile.size <= 0 ||
+        uploadFile.size > intent.maxFileSizeBytes
+      ) {
         throw new Error(
           `File must be larger than zero and no bigger than ${Math.floor(intent.maxFileSizeBytes / (1024 * 1024))} MiB.`,
         );
       }
 
-      let upload: Response;
-      try {
-        upload = await fetch(intent.uploadUrl, {
-          method: intent.method,
-          credentials: "omit",
-          headers: { "Content-Type": intent.contentType },
-          body: file,
-        });
-      } catch {
-        throw new Error(
-          "Couldn't reach secure document storage. Check your connection and try again.",
-        );
-      }
-      if (!upload.ok) {
-        throw new Error(
-          "The secure upload did not complete. Please try again.",
-        );
-      }
-
-      await api(`/merchants/documents/${encodeURIComponent(intent.uploadId)}/complete`, {
-        method: "POST",
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(intent.method, intent.uploadUrl);
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(
+              new Error(
+                "The secure upload did not complete. Please try again.",
+              ),
+            );
+          }
+        };
+        xhr.onerror = () =>
+          reject(
+            new Error(
+              "Couldn't reach secure document storage. Check your connection and try again.",
+            ),
+          );
+        xhr.setRequestHeader("Content-Type", intent.contentType);
+        xhr.send(uploadFile);
       });
-      setFile(null);
-      if (fileInput.current) fileInput.current.value = "";
-      setMessage(`${documentLabel(documentType)} uploaded for review.`);
-      onUpdated();
+
+      await api(
+        `/merchants/documents/${encodeURIComponent(intent.uploadId)}/complete`,
+        { method: "POST" },
+      );
+      setUploadedDocLabel(documentLabel(documentType));
     } catch (uploadError) {
       if (uploadError instanceof ApiError && uploadError.status === 401) {
         expireSession();
@@ -165,9 +178,18 @@ function VerificationContent({
             : "Couldn't upload the document. Please try again.",
         );
       }
+      throw uploadError;
     } finally {
       setIsUploading(false);
     }
+  }
+
+  function handleUploadSubmit() {
+    setMessage(
+      `${uploadedDocLabel ?? "Document"} uploaded for review.`,
+    );
+    setUploadResetKey((key) => key + 1);
+    onUpdated();
   }
 
   async function submitForReview() {
@@ -204,7 +226,9 @@ function VerificationContent({
               {meta.summary}
             </p>
           </div>
-          <StatusPill status={profile.accountStatus} />
+          <span className="shrink-0 pt-0.5 text-sm font-medium text-muted-foreground">
+            {meta.label}
+          </span>
         </div>
         <dl className="grid gap-4 pt-4 sm:grid-cols-3">
           <DateDetail label="Submitted" value={profile.submittedAt} />
@@ -348,10 +372,7 @@ function VerificationContent({
               upload; selecting a file alone does not submit it.
             </p>
           </header>
-          <form
-            onSubmit={(event) => void uploadDocument(event)}
-            className="grid gap-4 sm:grid-cols-2"
-          >
+          <div className="mb-4 max-w-xs">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Document type
               <select
@@ -369,33 +390,23 @@ function VerificationContent({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Choose a file
-              <input
-                ref={fileInput}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                onChange={(event) => {
-                  setFile(event.currentTarget.files?.[0] ?? null);
-                  setError(null);
-                  setMessage(null);
-                }}
-                disabled={isUploading}
-                className="min-h-9 w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium"
-              />
-            </label>
-            <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
-              <p className="min-w-0 break-words text-xs text-muted-foreground">
-                {file
-                  ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(2)} MiB`
-                  : "No file selected."}
-              </p>
-              <Button type="submit" disabled={!file || isUploading}>
-                <Upload />
-                {isUploading ? "Uploading…" : "Upload document"}
-              </Button>
-            </div>
-          </form>
+          </div>
+          <FileUploader
+            key={uploadResetKey}
+            title="Upload document"
+            description={`The file is stored as ${documentLabel(documentType)}. Solaris checks it after upload.`}
+            maxFiles={1}
+            maxSizeMB={10}
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            acceptedLabel="PDF, JPEG, or PNG · up to 10 MiB"
+            submitLabel="Confirm upload"
+            cancelLabel="Discard"
+            className="shadow-none"
+            onUploadFile={(uploadFile, onProgress) =>
+              uploadFileWithProgress(uploadFile, onProgress)
+            }
+            onSubmit={handleUploadSubmit}
+          />
           <div className="mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-sm text-muted-foreground">
               {missingRequired.length > 0

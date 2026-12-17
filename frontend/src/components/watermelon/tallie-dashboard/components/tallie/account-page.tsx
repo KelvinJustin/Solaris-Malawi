@@ -8,7 +8,6 @@ import { Pencil, Save, X } from "lucide-react";
 import { ResourceBoundary, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StatusPill } from "@/components/StatusPill";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -325,7 +324,9 @@ export function AccountPage() {
               <AccountSection title="Account status">
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <StatusPill status={data.accountStatus} />
+                    <span className="text-sm font-medium text-muted-foreground">
+                      {meta.label}
+                    </span>
                     {editable && !isEditing ? (
                       <Button
                         type="button"

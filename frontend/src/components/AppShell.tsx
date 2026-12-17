@@ -3,7 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import logo from "@/assets/logo.png";
 import { CloseIcon, HomeIcon, MenuIcon, PaymentsIcon, StoreIcon } from "@/components/icons";
 import { Skeleton } from "@/components/states";
-import { StatusPill } from "@/components/StatusPill";
+import { statusMeta } from "@/lib/profile";
 import { useAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/merchant-profile";
 import { cn } from "@/lib/utils";
@@ -143,9 +143,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="text-xs font-medium text-muted-foreground">Account status</p>
             <div className="mt-1.5">
               {profile.status === "loading" ? (
-                <Skeleton className="h-7 w-28 rounded-full" />
+                <Skeleton className="h-4 w-24" />
               ) : profile.status === "success" ? (
-                <StatusPill status={profile.data.accountStatus} />
+                <p className="text-sm text-muted-foreground">
+                  {statusMeta(profile.data.accountStatus).label}
+                </p>
               ) : (
                 <p className="text-sm text-muted-foreground">Unavailable right now</p>
               )}

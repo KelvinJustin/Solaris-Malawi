@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { StatusPill } from "@/components/StatusPill";
 import { api, ApiError } from "@/lib/api";
 import {
   useAuth,
@@ -170,16 +169,18 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[720px] px-4 py-8 md:px-8 md:py-12">
+    <div className="flex flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
       <header>
         <p className="text-sm font-medium text-primary">Account</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Manage your account, business, payout, security, and appearance
           preferences.
         </p>
       </header>
 
+      <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
+        <div className="mx-auto w-full max-w-[720px]">
       <ResourceBoundary
         resource={profile}
         errorTitle="Couldn't load your settings"
@@ -204,7 +205,9 @@ export function SettingsPage() {
                   <span className="truncate text-sm font-semibold">
                     {displayName}
                   </span>
-                  <StatusPill status={data.accountStatus} />
+                  <span className="text-xs text-muted-foreground">
+                    {statusMeta(data.accountStatus).label}
+                  </span>
                 </div>
                 <p className="truncate text-[13px] text-muted-foreground">
                   {merchant?.email}
@@ -388,6 +391,8 @@ export function SettingsPage() {
           >
             Delete account
           </Button>
+        </div>
+      </section>
         </div>
       </section>
 
