@@ -53,3 +53,7 @@
     transition: none;
   }
 }
+
+.dark .faq-1 {
+  background: var(--background);
+}

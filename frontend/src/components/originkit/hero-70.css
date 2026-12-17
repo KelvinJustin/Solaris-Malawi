@@ -125,3 +125,24 @@
     font-size: 14px;
   }
 }
+
+.dark .hero-70 {
+  --frame: #1b1815;
+  --ink: #f2efe9;
+  --muted: #b3aca0;
+  --soft: #35302a;
+}
+
+.dark .hero-70 .page {
+  background: #26221e;
+}
+
+.dark .hero-70 .btn-dark {
+  background: var(--ink);
+  color: var(--frame);
+}
+
+.dark .hero-70 .btn-soft {
+  background: var(--soft);
+  color: #ece7df;
+}

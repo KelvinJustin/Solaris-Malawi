@@ -287,7 +287,7 @@ export function SolarisWebsiteHeader() {
                 asChild
                 variant="default"
                 size="sm"
-                className="h-9 min-h-9 bg-[#0b0b0b] px-3 py-2 text-sm leading-5 text-white hover:bg-[#0b0b0b] hover:text-white"
+                className="h-9 min-h-9 bg-[#0b0b0b] px-3 py-2 text-sm leading-5 text-white hover:bg-[#0b0b0b] hover:text-white dark:bg-[#f1f0ee] dark:text-[#24211f] dark:hover:bg-[#e2e0dc] dark:hover:text-[#24211f]"
               >
                 <a href="/register">Get started</a>
               </Button>

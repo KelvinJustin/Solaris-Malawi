@@ -85,7 +85,7 @@ export default function Feature7() {
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {platformFeatures.map(({ title, description, Icon }, index) => (
               <article
-                className={`flex min-h-64 flex-col justify-between rounded-md border border-black/5 bg-muted p-6 ${
+                className={`flex min-h-64 flex-col justify-between rounded-md border border-border bg-muted p-6 ${
                   index === 0
                     ? "lg:col-span-2 lg:row-span-2 lg:min-h-[33rem]"
                     : index === platformFeatures.length - 1

@@ -18,3 +18,7 @@
   background: #fff;
   padding: 1.25rem;
 }
+
+.dark .stats-1__card {
+  background: var(--card);
+}

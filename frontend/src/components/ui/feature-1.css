@@ -3,3 +3,7 @@
   background: #fff;
   border-bottom: 1px solid color-mix(in oklab, currentColor 10%, transparent);
 }
+
+.dark .feature-1 {
+  background: var(--background);
+}

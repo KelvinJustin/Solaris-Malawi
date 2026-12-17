@@ -7,6 +7,10 @@
   background: #fff;
 }
 
+.dark .feature-row--white {
+  background: var(--background);
+}
+
 .feature-row--cream {
   background: var(--background);
   background-image:

@@ -24,7 +24,7 @@ export default function Feature1() {
   return (
     <section className="feature-1">
       <div className="container mx-auto">
-        <div className="grid grid-cols-1 items-center gap-8 rounded-lg border bg-white p-8 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-center gap-8 rounded-lg border bg-card p-8 lg:grid-cols-2">
           <div className="flex flex-col gap-4">
             <div>
               <SectionLabel>FEATURES</SectionLabel>

@@ -115,3 +115,7 @@
     grid-column: auto;
   }
 }
+
+.dark .logo-carousel {
+  background: var(--background);
+}
