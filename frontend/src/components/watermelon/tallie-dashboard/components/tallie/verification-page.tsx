@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { FileText } from "lucide-react";
 import { ResourceBoundary, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,6 @@ function VerificationContent({
   setMessage: (message: string | null) => void;
 }) {
   const { expireSession } = useAuth();
-  const uploadSectionRef = useRef<HTMLElement>(null);
   const [documentType, setDocumentType] =
     useState<DocumentType>("NATIONAL_ID_FRONT");
   const [isUploading, setIsUploading] = useState(false);
@@ -86,22 +85,9 @@ function VerificationContent({
   const missingRequired = requiredChecklist.filter(
     (item) => item.state !== "uploaded",
   );
-  const uploadedRequiredCount =
-    requiredChecklist.length - missingRequired.length;
   const canSubmit =
     Boolean(profile.businessName?.trim() && profile.businessType) &&
     missingRequired.length === 0;
-
-  function focusUploadFor(type: DocumentType) {
-    if (!editable) return;
-    setDocumentType(type);
-    setError(null);
-    setMessage(null);
-    uploadSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }
 
   async function uploadFileWithProgress(
     uploadFile: File,
@@ -295,81 +281,13 @@ function VerificationContent({
         )}
       </section>
 
-      {requiredChecklist.length > 0 ? (
+      {editable ? (
         <section className="border bg-card px-4 py-4 sm:px-5 sm:py-5">
           <header className="mb-4 border-b pb-3">
-            <h2 className="font-semibold">Required documents</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Documents your business type must provide before submission.{" "}
-              {uploadedRequiredCount} of {requiredChecklist.length} uploaded.
-            </p>
-          </header>
-          <ul className="divide-y">
-            {requiredChecklist.map((item) => (
-              <li
-                key={item.type}
-                className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium">{item.label}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {item.state === "uploaded"
-                      ? `Uploaded ${formatDate(item.document?.uploadedAt) ?? "date unavailable"}`
-                      : item.state === "rejected"
-                        ? "Rejected — upload a new copy"
-                        : item.state === "expired"
-                          ? "Expired — upload a new copy"
-                          : "Not uploaded yet"}
-                  </p>
-                  {item.state === "rejected" && item.document?.rejectionNote ? (
-                    <p className="mt-1 text-sm text-destructive">
-                      {item.document.rejectionNote}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`w-fit px-2.5 py-1 text-xs font-medium ${
-                      item.state === "uploaded"
-                        ? "text-success"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {item.state === "uploaded"
-                      ? "Uploaded"
-                      : item.state === "rejected"
-                        ? "Rejected"
-                        : item.state === "expired"
-                          ? "Expired"
-                          : "Missing"}
-                  </span>
-                  {editable ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => focusUploadFor(item.type)}
-                    >
-                      {item.state === "uploaded" ? "Replace" : "Upload"}
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {editable ? (
-        <section
-          ref={uploadSectionRef}
-          className="border bg-card px-4 py-4 sm:px-5 sm:py-5"
-        >
-          <header className="mb-4 border-b pb-3">
-            <h2 className="font-semibold">Add or replace a document</h2>
+            <h2 className="font-semibold">Upload documents</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               PDF, JPEG, or PNG, up to 10 MiB. Solaris checks the file after
-              upload; selecting a file alone does not submit it.
+              upload.
             </p>
           </header>
           <div className="mb-4 max-w-xs">

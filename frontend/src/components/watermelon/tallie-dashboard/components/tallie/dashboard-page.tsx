@@ -16,7 +16,7 @@ import {
   StatusWarningIcon,
   WarningIcon,
 } from "./icons";
-import { Plus } from "lucide-react";
+import { ArrowRight, Plus, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -154,6 +154,8 @@ export function DashboardPage() {
   const { expireSession } = useAuth();
   const { searchQuery } = useDashboardNavigation();
   const [isCreatePaymentOpen, setIsCreatePaymentOpen] = useState(false);
+  const [verificationNoticeDismissed, setVerificationNoticeDismissed] =
+    useState(false);
   const [statusFilter, setStatusFilter] =
     useState<TransactionStatusFilter>("all");
   const statusFilterRef = useRef(statusFilter);
@@ -250,40 +252,45 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
       {profile.status === "success" &&
-      profile.data.accountStatus !== "APPROVED" ? (
-        <section
+      profile.data.accountStatus !== "APPROVED" &&
+      !verificationNoticeDismissed ? (
+        <div
           role="status"
-          className="flex flex-col gap-4 border border-warning/40 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4"
+          className="relative isolate flex w-full items-center justify-center overflow-hidden border px-10 py-2 backdrop-blur"
         >
-          <div className="flex items-start gap-4">
-            <span
-              aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning"
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-zinc-200 via-zinc-100 to-zinc-300 dark:from-zinc-800 dark:via-zinc-700 dark:to-zinc-900" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white/40 via-white/10 to-transparent opacity-40" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white/20 via-transparent to-black/10 opacity-30 blur-2xl" />
+
+          <div className="flex w-full max-w-4xl min-w-0 flex-col items-center justify-center gap-2 text-center sm:flex-row">
+            <p className="text-xs leading-snug font-medium text-zinc-900 sm:text-sm dark:text-zinc-100">
+              Account not approved yet.{" "}
+              {statusMeta(profile.data.accountStatus).summary} Payment links
+              unlock once your account is approved.
+            </p>
+            <DashboardLink
+              href="/verification"
+              className="group inline-flex shrink-0 items-center text-sm font-bold text-[#e8560a] underline underline-offset-4 transition-colors hover:text-[#bd3f08]"
             >
-              <StatusWarningIcon className="size-5" />
-            </span>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-semibold tracking-tight">
-                  Account not approved yet
-                </h2>
-              </div>
-              <p className="max-w-2xl text-sm text-muted-foreground">
-                {statusMeta(profile.data.accountStatus).summary} You can
-                create payment links once your account is approved.
-              </p>
-            </div>
-          </div>
-          <Button
-            asChild
-            size="sm"
-            className="verification-banner-action w-fit self-start sm:self-center"
-          >
-            <DashboardLink href="/verification">
               View verification
+              <ArrowRight
+                aria-hidden="true"
+                className="ml-1 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+              />
             </DashboardLink>
+          </div>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setVerificationNoticeDismissed(true)}
+            className="absolute right-2 text-zinc-700 hover:bg-transparent hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-transparent dark:hover:text-white"
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
           </Button>
-        </section>
+        </div>
       ) : null}
 
       <section className="flex flex-col gap-5 border bg-card p-4 sm:p-5">
